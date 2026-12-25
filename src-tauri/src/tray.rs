@@ -23,48 +23,18 @@ fn set_pixel(buf: &mut [u8], x: i32, y: i32, rgba: [u8; 4]) {
     buf[idx + 3] = rgba[3];
 }
 
-/// Desenha um icone minimalista de calendario 32x32 RGBA e, se count > 0,
-/// desenha o badge vermelho (#FF453A) no canto superior direito.
+const BASE_TRAY_PNG: &[u8] = include_bytes!("../icons/32x32.png");
+
+/// Carrega o icone oficial 32x32 RGBA do app (Google Glass Fusion 22) e,
+/// se count > 0, desenha o badge vermelho (#FF453A) no canto superior direito.
 pub fn render_tray_icon_rgba(count: u32) -> Vec<u8> {
-    let mut buf = vec![0u8; (ICON_SIZE * ICON_SIZE * 4) as usize];
-
-    let frame_color = [235, 238, 245, 255];
-    let header_color = [10, 132, 255, 255]; // #0A84FF
-    let bg_color = [28, 32, 42, 235];
-
-    // Corpo do calendario (x: 4..26, y: 6..28)
-    for y in 6..=28 {
-        for x in 4..=26 {
-            let is_corner = (x == 4 || x == 26) && (y == 6 || y == 28);
-            if is_corner {
-                continue;
-            }
-            let is_border = x == 4 || x == 26 || y == 6 || y == 28;
-            if is_border {
-                set_pixel(&mut buf, x, y, frame_color);
-            } else if y <= 12 {
-                set_pixel(&mut buf, x, y, header_color);
-            } else {
-                set_pixel(&mut buf, x, y, bg_color);
-            }
-        }
-    }
-
-    // Argolas superiores do calendario
-    for y in 3..=6 {
-        set_pixel(&mut buf, 10, y, frame_color);
-        set_pixel(&mut buf, 11, y, frame_color);
-        set_pixel(&mut buf, 20, y, frame_color);
-        set_pixel(&mut buf, 21, y, frame_color);
-    }
-
-    // Linhas minimalistas de eventos dentro do calendario
-    for x in 8..=22 {
-        set_pixel(&mut buf, x, 17, [200, 210, 230, 220]);
-        if x <= 17 {
-            set_pixel(&mut buf, x, 22, [200, 210, 230, 180]);
-        }
-    }
+    let mut buf = if let Ok(img) = Image::from_bytes(BASE_TRAY_PNG) {
+        let mut raw = img.rgba().to_vec();
+        raw.resize((ICON_SIZE * ICON_SIZE * 4) as usize, 0);
+        raw
+    } else {
+        vec![0u8; (ICON_SIZE * ICON_SIZE * 4) as usize]
+    };
 
     // Badge vermelho #FF453A no canto superior direito se count > 0
     if let Some(label) = format_badge_label(count) {
@@ -156,7 +126,7 @@ mod tests {
         assert_eq!(with_badge[idx + 1], 69);
         assert_eq!(with_badge[idx + 2], 58);
 
-        // No icone limpo, esse pixel do canto superior direito deve permanecer transparente
-        assert_eq!(clean[idx + 3], 0);
+        // No icone limpo, esse pixel do canto superior direito nao deve ter o vermelho #FF453A do badge
+        assert!(clean[idx] != 255 || clean[idx + 1] != 69 || clean[idx + 2] != 58);
     }
 }
