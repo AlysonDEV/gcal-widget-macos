@@ -30,7 +30,12 @@
   "bundle": {
     "active": true,
     "targets": ["msi", "nsis"],
-    "icon": ["icons/icon.ico"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
     "publisher": "Alyson Ronnan Martins (AlysonDEV)",
     "copyright": "Copyright (c) 2026 Alyson Ronnan Martins",
     "shortDescription": "Widget Google Calendar para Windows com design estilo macOS",
