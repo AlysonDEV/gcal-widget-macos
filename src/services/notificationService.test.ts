@@ -4,6 +4,7 @@ import {
   addUnreadNotificationIds,
   findUpcomingEventsToNotify,
   markNotificationEventRead,
+  syncUnreadTodayEvents,
 } from "./notificationService";
 
 describe("FEAT-08 — Notification Service & Tray Reminders", () => {
@@ -56,39 +57,49 @@ describe("FEAT-08 — Notification Service & Tray Reminders", () => {
     expect(due[0].id).toBe("e-due");
   });
 
-  it("mantém badge não lido até o usuário abrir o evento específico na tela", () => {
+  it("conta eventos pendentes de hoje ao abrir (incluindo dia todo) e só limpa ao abrir cada item", () => {
     const unread = new Set<string>();
-    const due: CalendarEvent[] = [
+    const opened = new Set<string>();
+    const events: CalendarEvent[] = [
       {
-        id: "ev-1",
-        title: "Reunião 1",
-        startTime: "16:50",
-        endTime: "17:20",
+        id: "ev-natal",
+        title: "Natal",
+        startTime: "00:00",
+        endTime: "23:59",
+        day: "today",
+        isAllDay: true,
+        category: "personal",
+        categoryLabel: "Feriados no Brasil",
+      },
+      {
+        id: "ev-projeto",
+        title: "Criar uma aplicação",
+        startTime: "17:50",
+        endTime: "18:15",
         day: "today",
         category: "work",
         categoryLabel: "Trabalho",
       },
       {
-        id: "ev-2",
-        title: "Reunião 2",
-        startTime: "16:55",
-        endTime: "17:30",
-        day: "today",
-        category: "personal",
-        categoryLabel: "Pessoal",
+        id: "ev-amanha",
+        title: "Amanhã",
+        startTime: "09:00",
+        endTime: "10:00",
+        day: "tomorrow",
+        category: "work",
+        categoryLabel: "Trabalho",
       },
     ];
 
-    expect(addUnreadNotificationIds(unread, due)).toBe(2);
-    expect(markNotificationEventRead(unread, "ev-other")).toEqual({
-      changed: false,
-      remaining: 2,
-    });
-    expect(markNotificationEventRead(unread, "ev-1")).toEqual({
+    expect(syncUnreadTodayEvents(unread, opened, events)).toBe(2);
+    expect(markNotificationEventRead(unread, "ev-natal", opened)).toEqual({
       changed: true,
       remaining: 1,
     });
-    expect(markNotificationEventRead(unread, "ev-2")).toEqual({
+    // Novo sync não re-adiciona o evento já aberto
+    expect(syncUnreadTodayEvents(unread, opened, events)).toBe(1);
+    expect(addUnreadNotificationIds(unread, [events[1]])).toBe(1);
+    expect(markNotificationEventRead(unread, "ev-projeto", opened)).toEqual({
       changed: true,
       remaining: 0,
     });

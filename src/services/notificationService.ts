@@ -36,10 +36,36 @@ export function addUnreadNotificationIds(
   return unreadIds.size;
 }
 
+export function syncUnreadTodayEvents(
+  unreadIds: Set<string>,
+  openedIds: Set<string>,
+  events: CalendarEvent[]
+): number {
+  const validTodayIds = new Set<string>();
+  for (const ev of events) {
+    if (ev.day === "today" && !ev.isPast) {
+      validTodayIds.add(ev.id);
+      if (!openedIds.has(ev.id)) {
+        unreadIds.add(ev.id);
+      }
+    }
+  }
+  for (const id of Array.from(unreadIds)) {
+    if (id !== "__test_notification__" && !validTodayIds.has(id)) {
+      unreadIds.delete(id);
+    }
+  }
+  return unreadIds.size;
+}
+
 export function markNotificationEventRead(
   unreadIds: Set<string>,
-  eventId: string
+  eventId: string,
+  openedIds?: Set<string>
 ): { changed: boolean; remaining: number } {
+  if (openedIds) {
+    openedIds.add(eventId);
+  }
   const changed = unreadIds.delete(eventId);
   return { changed, remaining: unreadIds.size };
 }

@@ -73,14 +73,14 @@ pub fn render_tray_icon_rgba(count: u32, has_update: bool) -> Vec<u8> {
     };
 
     if let Some(label) = format_badge_label(count) {
-        let cx = 24i32;
-        let cy = 8i32;
-        let radius_sq = 49i32; // r = 7px
+        let cx = 22i32;
+        let cy = 9i32;
+        let radius_sq = 81i32; // r = 9px (visivel em 16x16 e 32x32)
         let badge_red = [255, 69, 58, 255]; // #FF453A
         let white = [255, 255, 255, 255];
 
-        for dy in -7..=7 {
-            for dx in -7..=7 {
+        for dy in -9..=9 {
+            for dx in -9..=9 {
                 if dx * dx + dy * dy <= radius_sq {
                     set_pixel(&mut buf, cx + dx, cy + dy, badge_red);
                 }
@@ -116,6 +116,27 @@ fn glyph_3x5(ch: char) -> [u8; 15] {
 
 fn draw_badge_text(buf: &mut [u8], label: &str, cx: i32, cy: i32, color: [u8; 4]) {
     let chars: Vec<char> = label.chars().collect();
+    if chars.len() == 1 {
+        // Digito unico 2x (6x10 px) para ficar nitido mesmo quando o Windows reduz para 16x16
+        let g = glyph_3x5(chars[0]);
+        let start_x = cx - 3;
+        let start_y = cy - 5;
+        for row in 0..5 {
+            for col in 0..3 {
+                if g[(row * 3 + col) as usize] == 1 {
+                    let px = start_x + col * 2;
+                    let py = start_y + row * 2;
+                    set_pixel(buf, px, py, color);
+                    set_pixel(buf, px + 1, py, color);
+                    set_pixel(buf, px, py + 1, color);
+                    set_pixel(buf, px + 1, py + 1, color);
+                }
+            }
+        }
+        return;
+    }
+
+    // "9+" em 3x5 espacado
     let total_w = (chars.len() as i32) * 3 + ((chars.len() as i32 - 1).max(0));
     let start_x = cx - total_w / 2;
     let start_y = cy - 2;

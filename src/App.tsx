@@ -21,6 +21,7 @@ import {
   findUpcomingEventsToNotify,
   markNotificationEventRead,
   sendWindowsNotification,
+  syncUnreadTodayEvents,
 } from "./services/notificationService";
 import {
   getNativeWindowOuterPosition,
@@ -103,6 +104,7 @@ export default function App({ initialStateMode }: AppProps) {
   const mountedRef = useRef(true);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
   const unreadEventIdsRef = useRef<Set<string>>(new Set());
+  const openedEventIdsRef = useRef<Set<string>>(new Set());
   const dragOriginRef = useRef<{
     mouseX: number;
     mouseY: number;
@@ -410,9 +412,18 @@ export default function App({ initialStateMode }: AppProps) {
     }, 600);
   };
 
-  // Lembretes automaticos (10 min antes) + badge numerico na bandeja
+  // Sincroniza contagem de eventos pendentes de hoje na bandeja e dispara lembretes (10 min antes)
   useEffect(() => {
-    if (stateMode !== "online" || events.length === 0) return;
+    if (stateMode !== "online") return;
+
+    const initialCount = syncUnreadTodayEvents(
+      unreadEventIdsRef.current,
+      openedEventIdsRef.current,
+      events
+    );
+    void setUnreadTrayBadge(initialCount);
+
+    if (events.length === 0) return;
 
     const checkUpcoming = () => {
       const due = findUpcomingEventsToNotify(
@@ -425,6 +436,7 @@ export default function App({ initialStateMode }: AppProps) {
 
       for (const ev of due) {
         notifiedIdsRef.current.add(ev.id);
+        openedEventIdsRef.current.delete(ev.id);
         void sendWindowsNotification(
           `Em breve (${ev.startTime}) — ${ev.title}`,
           ev.location || ev.categoryLabel
@@ -437,12 +449,13 @@ export default function App({ initialStateMode }: AppProps) {
     checkUpcoming();
     const timer = window.setInterval(checkUpcoming, 60_000);
     return () => window.clearInterval(timer);
-  }, [events, stateMode, settings.mode]);
+  }, [events, stateMode]);
 
   const handleSelectEvent = (ev: CalendarEvent) => {
     const { changed, remaining } = markNotificationEventRead(
       unreadEventIdsRef.current,
-      ev.id
+      ev.id,
+      openedEventIdsRef.current
     );
     if (changed) {
       void setUnreadTrayBadge(remaining);
