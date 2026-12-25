@@ -44,6 +44,7 @@ fn load_desktop_position(app: &AppHandle) -> Option<SavedDesktopPosition> {
 
 pub struct TrayState {
     pub unread_count: Mutex<u32>,
+    pub update_available: Mutex<bool>,
     pub position: Mutex<String>,
     pub mode: Mutex<String>,
     pub position_locked: Mutex<bool>,
@@ -229,11 +230,26 @@ fn apply_window_mode(win: &WebviewWindow, mode: &str) {
     }
 }
 
-fn update_tray_icon(app: &AppHandle, count: u32) -> Result<(), String> {
+fn refresh_tray_icon_from_state(app: &AppHandle) -> Result<(), String> {
+    let (count, has_update) = app
+        .try_state::<TrayState>()
+        .map(|s| {
+            let c = s.unread_count.lock().ok().map(|g| *g).unwrap_or(0);
+            let u = s.update_available.lock().ok().map(|g| *g).unwrap_or(false);
+            (c, u)
+        })
+        .unwrap_or((0, false));
+
     if let Some(tray_icon) = app.tray_by_id(TRAY_ID) {
         tray_icon
-            .set_icon(Some(tray::build_tray_image(count)))
+            .set_icon(Some(tray::build_tray_image(count, has_update)))
             .map_err(|e| e.to_string())?;
+        let tip = if has_update {
+            "GCal Widget • Atualização disponível!"
+        } else {
+            "GCal Widget"
+        };
+        let _ = tray_icon.set_tooltip(Some(tip));
     }
     Ok(())
 }
@@ -247,7 +263,24 @@ fn set_unread_badge(
     if let Ok(mut guard) = state.unread_count.lock() {
         *guard = count;
     }
-    update_tray_icon(&app, count)
+    refresh_tray_icon_from_state(&app)
+}
+
+#[tauri::command]
+fn set_tray_update_indicator(
+    app: AppHandle,
+    state: State<'_, TrayState>,
+    has_update: bool,
+) -> Result<(), String> {
+    if let Ok(mut guard) = state.update_available.lock() {
+        *guard = has_update;
+    }
+    refresh_tray_icon_from_state(&app)
+}
+
+#[tauri::command]
+fn get_app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
 }
 
 #[tauri::command]
@@ -529,14 +562,23 @@ fn apply_mode_from_tray(app: &AppHandle, mode: &str) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(win) = app.get_webview_window("main") {
+                let _ = win.show();
+                let _ = win.set_focus();
+            }
+        }))
         .manage(TrayState {
             unread_count: Mutex::new(0),
+            update_available: Mutex::new(false),
             position: Mutex::new("bottom-right".to_string()),
             mode: Mutex::new("popover".to_string()),
             position_locked: Mutex::new(false),
         })
         .invoke_handler(tauri::generate_handler![
             set_unread_badge,
+            set_tray_update_indicator,
+            get_app_version,
             set_window_position,
             set_window_theme,
             set_window_dragging,
@@ -629,7 +671,7 @@ pub fn run() {
             )?;
 
             TrayIconBuilder::with_id(TRAY_ID)
-                .icon(tray::build_tray_image(0))
+                .icon(tray::build_tray_image(0, false))
                 .tooltip("GCal Widget")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
@@ -644,7 +686,7 @@ pub fn run() {
                                 *guard = 0;
                             }
                         }
-                        let _ = update_tray_icon(app, 0);
+                        let _ = refresh_tray_icon_from_state(app);
                     }
                     "sync" => {
                         let _ = app.emit("tray-sync-requested", ());
@@ -696,7 +738,7 @@ pub fn run() {
                                     *guard = 0;
                                 }
                             }
-                            let _ = update_tray_icon(app, 0);
+                            let _ = refresh_tray_icon_from_state(app);
                         }
                     }
                 })

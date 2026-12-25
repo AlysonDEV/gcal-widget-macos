@@ -29,8 +29,14 @@ import {
   setNativeWindowDragging,
   setNativeWindowPosition,
   setNativeWindowTheme,
+  setTrayUpdateIndicator,
   setUnreadTrayBadge,
 } from "./services/trayService";
+import {
+  checkForUpdates,
+  getAppVersion,
+  UpdateCheckResult,
+} from "./services/updaterService";
 import {
   CalendarEvent,
   WidgetSettings,
@@ -76,6 +82,9 @@ export default function App({ initialStateMode }: AppProps) {
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [isDraggingWindow, setIsDraggingWindow] = useState(false);
+  const [appVersion, setAppVersion] = useState("0.1.3");
+  const [initialUpdateInfo, setInitialUpdateInfo] =
+    useState<UpdateCheckResult | null>(null);
   const [dayOffset, setDayOffset] = useState(0);
   const [stateMode, setStateMode] = useState<WidgetStateMode>(
     initialStateMode ?? (isTauri ? "loading" : "online")
@@ -119,6 +128,28 @@ export default function App({ initialStateMode }: AppProps) {
   useEffect(() => {
     mountedRef.current = true;
     if (isTauri) {
+      void (async () => {
+        try {
+          const ver = await getAppVersion();
+          if (mountedRef.current && ver) setAppVersion(ver);
+        } catch {
+          // Ignora erro ao obter versao
+        }
+        try {
+          const upd = await checkForUpdates();
+          if (!mountedRef.current) return;
+          setInitialUpdateInfo(upd);
+          if (upd.updateAvailable) {
+            void setTrayUpdateIndicator(true);
+            void sendWindowsNotification(
+              `Atualização disponível (v${upd.latestVersion})`,
+              "Abra Configurações para baixar e instalar."
+            );
+          }
+        } catch {
+          // Ignora erro silencioso de rede na checagem inicial
+        }
+      })();
       void (async () => {
         try {
           const status = await getGoogleAuthStatus();
@@ -583,6 +614,8 @@ export default function App({ initialStateMode }: AppProps) {
         {view === "settings" ? (
           <SettingsView
             settings={settings}
+            appVersion={appVersion}
+            initialUpdateInfo={initialUpdateInfo}
             onUpdateSettings={updateSettings}
             onBack={() => setView("agenda")}
           />

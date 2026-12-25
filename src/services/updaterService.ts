@@ -13,6 +13,11 @@ function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 }
 
+export async function getAppVersion(): Promise<string> {
+  if (!isTauriRuntime()) return "0.1.3";
+  return invoke<string>("get_app_version");
+}
+
 export async function checkForUpdates(): Promise<UpdateCheckResult> {
   if (!isTauriRuntime()) {
     return {

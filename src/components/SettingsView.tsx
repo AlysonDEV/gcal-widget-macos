@@ -15,12 +15,16 @@ import { WidgetSettings, WindowPosition } from "../types/calendar";
 
 interface SettingsViewProps {
   settings: WidgetSettings;
+  appVersion: string;
+  initialUpdateInfo: UpdateCheckResult | null;
   onUpdateSettings: (patch: Partial<WidgetSettings>) => void;
   onBack: () => void;
 }
 
 export function SettingsView({
   settings,
+  appVersion,
+  initialUpdateInfo,
   onUpdateSettings,
   onBack,
 }: SettingsViewProps) {
@@ -32,7 +36,9 @@ export function SettingsView({
   const [isAuthorizing, setIsAuthorizing] = useState(false);
   const [icsSavedMsg, setIcsSavedMsg] = useState("");
   const [icsErrorMsg, setIcsErrorMsg] = useState("");
-  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(
+    initialUpdateInfo
+  );
   const [updateStatusMsg, setUpdateStatusMsg] = useState("");
   const [updateErrorMsg, setUpdateErrorMsg] = useState("");
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
@@ -535,7 +541,7 @@ export function SettingsView({
             <div className="settings-row" style={{ borderBottom: "none", padding: 0 }}>
               <span>Versão atual</span>
               <span className="tabular-nums" style={{ color: "var(--text-secondary)", fontWeight: 600 }}>
-                v{updateInfo?.currentVersion || "0.1.0"}
+                v{updateInfo?.currentVersion || appVersion}
               </span>
             </div>
 
