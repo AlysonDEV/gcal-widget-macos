@@ -17,8 +17,11 @@ import {
 } from "./services/cacheService";
 import { fetchAndParseIcs } from "./services/icsService";
 import {
+  addUnreadNotificationIds,
   findUpcomingEventsToNotify,
+  markNotificationEventRead,
   sendWindowsNotification,
+  syncUnreadTodayEvents,
 } from "./services/notificationService";
 import {
   getNativeWindowOuterPosition,
@@ -29,8 +32,14 @@ import {
   setNativeWindowDragging,
   setNativeWindowPosition,
   setNativeWindowTheme,
+  setTrayUpdateIndicator,
   setUnreadTrayBadge,
 } from "./services/trayService";
+import {
+  checkForUpdates,
+  getAppVersion,
+  UpdateCheckResult,
+} from "./services/updaterService";
 import {
   CalendarEvent,
   WidgetSettings,
@@ -76,6 +85,9 @@ export default function App({ initialStateMode }: AppProps) {
   const [selectedEvent, setSelectedEvent] = useState<CalendarEvent | null>(null);
   const [contextMenuPos, setContextMenuPos] = useState<{ x: number; y: number } | null>(null);
   const [isDraggingWindow, setIsDraggingWindow] = useState(false);
+  const [appVersion, setAppVersion] = useState("0.1.3");
+  const [initialUpdateInfo, setInitialUpdateInfo] =
+    useState<UpdateCheckResult | null>(null);
   const [dayOffset, setDayOffset] = useState(0);
   const [stateMode, setStateMode] = useState<WidgetStateMode>(
     initialStateMode ?? (isTauri ? "loading" : "online")
@@ -91,7 +103,8 @@ export default function App({ initialStateMode }: AppProps) {
   const syncTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
-  const unreadCountRef = useRef(0);
+  const unreadEventIdsRef = useRef<Set<string>>(new Set());
+  const openedEventIdsRef = useRef<Set<string>>(new Set());
   const dragOriginRef = useRef<{
     mouseX: number;
     mouseY: number;
@@ -119,6 +132,28 @@ export default function App({ initialStateMode }: AppProps) {
   useEffect(() => {
     mountedRef.current = true;
     if (isTauri) {
+      void (async () => {
+        try {
+          const ver = await getAppVersion();
+          if (mountedRef.current && ver) setAppVersion(ver);
+        } catch {
+          // Ignora erro ao obter versao
+        }
+        try {
+          const upd = await checkForUpdates();
+          if (!mountedRef.current) return;
+          setInitialUpdateInfo(upd);
+          if (upd.updateAvailable) {
+            void setTrayUpdateIndicator(true);
+            void sendWindowsNotification(
+              `Atualização disponível (v${upd.latestVersion})`,
+              "Abra Configurações para baixar e instalar."
+            );
+          }
+        } catch {
+          // Ignora erro silencioso de rede na checagem inicial
+        }
+      })();
       void (async () => {
         try {
           const status = await getGoogleAuthStatus();
@@ -179,7 +214,7 @@ export default function App({ initialStateMode }: AppProps) {
     void setNativePositionLocked(settings.positionLocked);
   }, [settings.positionLocked]);
 
-  // Performance-watchdog: pausa qualquer ciclo de sync quando o widget está oculto e limpa badge ao abrir/ler
+  // Performance-watchdog: pausa animacao de sync quando oculto, mas mantem badge ate abrir o item
   useEffect(() => {
     const handleVisibility = () => {
       if (document.hidden) {
@@ -188,9 +223,6 @@ export default function App({ initialStateMode }: AppProps) {
           syncTimerRef.current = null;
         }
         setIsSyncing(false);
-      } else {
-        unreadCountRef.current = 0;
-        void setUnreadTrayBadge(0);
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
@@ -286,7 +318,7 @@ export default function App({ initialStateMode }: AppProps) {
     }
   }, []);
 
-  // Sync automatico no intervalo configurado (pausa se o widget estiver oculto)
+  // Sync automatico no intervalo configurado (continua ativo para notificar novos eventos mesmo oculto)
   useEffect(() => {
     if (initialStateMode && initialStateMode !== "online") return;
     const hasRemoteSource =
@@ -295,7 +327,6 @@ export default function App({ initialStateMode }: AppProps) {
 
     const intervalMs = settings.syncIntervalMinutes * 60_000;
     const timer = window.setInterval(() => {
-      if (document.hidden) return;
       if (settings.isConnected && isTauri) {
         void syncFromGoogle(selectedDate);
       } else if (settings.secretIcsUrl.trim()) {
@@ -381,9 +412,18 @@ export default function App({ initialStateMode }: AppProps) {
     }, 600);
   };
 
-  // Lembretes automaticos (10 min antes) + badge numerico na bandeja
+  // Sincroniza contagem de eventos pendentes de hoje na bandeja e dispara lembretes (10 min antes)
   useEffect(() => {
-    if (stateMode !== "online" || events.length === 0) return;
+    if (stateMode !== "online") return;
+
+    const initialCount = syncUnreadTodayEvents(
+      unreadEventIdsRef.current,
+      openedEventIdsRef.current,
+      events
+    );
+    void setUnreadTrayBadge(initialCount);
+
+    if (events.length === 0) return;
 
     const checkUpcoming = () => {
       const due = findUpcomingEventsToNotify(
@@ -396,21 +436,53 @@ export default function App({ initialStateMode }: AppProps) {
 
       for (const ev of due) {
         notifiedIdsRef.current.add(ev.id);
+        openedEventIdsRef.current.delete(ev.id);
         void sendWindowsNotification(
           `Em breve (${ev.startTime}) — ${ev.title}`,
           ev.location || ev.categoryLabel
         );
       }
-      if (document.hidden || settings.mode === "popover") {
-        unreadCountRef.current += due.length;
-        void setUnreadTrayBadge(unreadCountRef.current);
-      }
+      const unreadCount = addUnreadNotificationIds(unreadEventIdsRef.current, due);
+      void setUnreadTrayBadge(unreadCount);
     };
 
     checkUpcoming();
     const timer = window.setInterval(checkUpcoming, 60_000);
     return () => window.clearInterval(timer);
-  }, [events, stateMode, settings.mode]);
+  }, [events, stateMode]);
+
+  const handleSelectEvent = (ev: CalendarEvent) => {
+    const { changed, remaining } = markNotificationEventRead(
+      unreadEventIdsRef.current,
+      ev.id,
+      openedEventIdsRef.current
+    );
+    if (changed) {
+      void setUnreadTrayBadge(remaining);
+    } else if (unreadEventIdsRef.current.delete("__test_notification__")) {
+      void setUnreadTrayBadge(unreadEventIdsRef.current.size);
+    }
+    setSelectedEvent(ev);
+  };
+
+  const handleTestNotification = async (): Promise<string> => {
+    const targetEvent = todayEvents[0] ?? events[0];
+    const targetId = targetEvent ? targetEvent.id : "__test_notification__";
+    const title = targetEvent
+      ? `Teste (${targetEvent.startTime}) — ${targetEvent.title}`
+      : "GCal Widget — Teste de Lembrete";
+    const body = targetEvent
+      ? "Notificação de teste com aviso sonoro. Abra este item na agenda para limpar o badge."
+      : "Notificação de teste com aviso sonoro e badge na bandeja.";
+
+    await sendWindowsNotification(title, body);
+    unreadEventIdsRef.current.add(targetId);
+    await setUnreadTrayBadge(unreadEventIdsRef.current.size);
+
+    return targetEvent
+      ? `Notificação sonora enviada! Abra "${targetEvent.title}" na agenda para limpar o badge.`
+      : "Notificação sonora enviada e badge 1 exibido na bandeja!";
+  };
 
   const handleJoinMeeting = (url: string) => {
     void openExternalUrl(url);
@@ -583,7 +655,10 @@ export default function App({ initialStateMode }: AppProps) {
         {view === "settings" ? (
           <SettingsView
             settings={settings}
+            appVersion={appVersion}
+            initialUpdateInfo={initialUpdateInfo}
             onUpdateSettings={updateSettings}
+            onTestNotification={handleTestNotification}
             onBack={() => setView("agenda")}
           />
         ) : selectedEvent ? (
@@ -654,7 +729,7 @@ export default function App({ initialStateMode }: AppProps) {
                         title={dayOffset === 0 ? "Hoje" : dateLabel}
                         events={todayEvents}
                         showNowIndicator={dayOffset === 0}
-                        onSelectEvent={setSelectedEvent}
+                        onSelectEvent={handleSelectEvent}
                         onJoinMeeting={handleJoinMeeting}
                         onCopyLink={handleCopyLink}
                       />
@@ -664,7 +739,7 @@ export default function App({ initialStateMode }: AppProps) {
                   <TimelineSection
                     title={dayOffset === 0 ? "Amanhã" : "Dia seguinte"}
                     events={tomorrowEvents}
-                    onSelectEvent={setSelectedEvent}
+                    onSelectEvent={handleSelectEvent}
                     onJoinMeeting={handleJoinMeeting}
                     onCopyLink={handleCopyLink}
                   />

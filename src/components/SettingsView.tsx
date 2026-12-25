@@ -15,13 +15,19 @@ import { WidgetSettings, WindowPosition } from "../types/calendar";
 
 interface SettingsViewProps {
   settings: WidgetSettings;
+  appVersion: string;
+  initialUpdateInfo: UpdateCheckResult | null;
   onUpdateSettings: (patch: Partial<WidgetSettings>) => void;
+  onTestNotification?: () => Promise<string>;
   onBack: () => void;
 }
 
 export function SettingsView({
   settings,
+  appVersion,
+  initialUpdateInfo,
   onUpdateSettings,
+  onTestNotification,
   onBack,
 }: SettingsViewProps) {
   const [clientIdDraft, setClientIdDraft] = useState(settings.googleClientId);
@@ -32,11 +38,14 @@ export function SettingsView({
   const [isAuthorizing, setIsAuthorizing] = useState(false);
   const [icsSavedMsg, setIcsSavedMsg] = useState("");
   const [icsErrorMsg, setIcsErrorMsg] = useState("");
-  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(
+    initialUpdateInfo
+  );
   const [updateStatusMsg, setUpdateStatusMsg] = useState("");
   const [updateErrorMsg, setUpdateErrorMsg] = useState("");
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [isDownloadingUpdate, setIsDownloadingUpdate] = useState(false);
+  const [testNotifMsg, setTestNotifMsg] = useState("");
   const [downloadedPath, setDownloadedPath] = useState<string | null>(null);
   const idTimerRef = useRef<number | null>(null);
   const icsTimerRef = useRef<number | null>(null);
@@ -530,12 +539,42 @@ export function SettingsView({
 
         {/* Atualizações via GitHub Releases */}
         <div className="settings-group">
+          <div className="settings-group-title">Notificações</div>
+          <div className="settings-card">
+            <button
+              type="button"
+              className="settings-save-btn"
+              style={{ width: "100%" }}
+              onClick={async () => {
+                if (!onTestNotification) return;
+                try {
+                  const msg = await onTestNotification();
+                  setTestNotifMsg(msg);
+                } catch (err) {
+                  setTestNotifMsg(
+                    err instanceof Error ? err.message : String(err)
+                  );
+                }
+              }}
+            >
+              Testar notificação sonora e bandeja
+            </button>
+            {testNotifMsg && (
+              <span className="settings-feedback" role="status">
+                {testNotifMsg}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Atualizações via GitHub Releases */}
+        <div className="settings-group">
           <div className="settings-group-title">Atualizações (GitHub)</div>
           <div className="settings-card">
             <div className="settings-row" style={{ borderBottom: "none", padding: 0 }}>
               <span>Versão atual</span>
               <span className="tabular-nums" style={{ color: "var(--text-secondary)", fontWeight: 600 }}>
-                v{updateInfo?.currentVersion || "0.1.0"}
+                v{updateInfo?.currentVersion || appVersion}
               </span>
             </div>
 

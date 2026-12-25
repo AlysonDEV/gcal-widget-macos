@@ -17,6 +17,11 @@ export async function setUnreadTrayBadge(count: number): Promise<void> {
   await invoke("set_unread_badge", { count: safeCount });
 }
 
+export async function setTrayUpdateIndicator(hasUpdate: boolean): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("set_tray_update_indicator", { hasUpdate });
+}
+
 export async function setNativeWindowPosition(
   position: WindowPosition
 ): Promise<void> {
