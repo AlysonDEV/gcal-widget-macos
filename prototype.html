@@ -1,0 +1,2697 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Protótipo — Widget Google Calendar (macOS Style for Windows 11)</title>
+  <style>
+    /* ==========================================================================
+       DESIGN TOKENS — FONTE DA VERDADE VISUAL
+       ========================================================================== */
+    :root {
+      /* Tipografia */
+      --font-sans: 'Segoe UI Variable', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Inter', sans-serif;
+
+      /* Geometria */
+      --widget-width: 384px;
+      --widget-radius: 18px;
+      --card-radius: 13px;
+      --pill-radius: 999px;
+      --taskbar-height: 48px;
+
+      /* Cores de Calendário (macOS Vibrant Palette) */
+      --cal-work: #0A84FF;
+      --cal-personal: #30D158;
+      --cal-focus: #BF5AF2;
+      --cal-urgent: #FF453A;
+      --cal-amber: #FF9F0A;
+
+      /* Animações */
+      --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+
+      /* Transparência & Blur dinâmicos do Widget */
+      --widget-alpha: 0.72;
+      --widget-blur: 28px;
+      --widget-saturate: 160%;
+    }
+
+    /* Tema Escuro Translúcido (Padrão) */
+    [data-theme="dark"] {
+      --wallpaper-bg: linear-gradient(180deg, #070b19 0%, #0f1c3a 42%, #1d2b53 72%, #111827 100%);
+      --widget-bg-rgb: 24, 26, 32;
+      --widget-bg: rgba(var(--widget-bg-rgb), var(--widget-alpha));
+      --widget-toolbar-bg: rgba(24, 26, 32, 0.76);
+      --widget-border: rgba(255, 255, 255, 0.14);
+      --widget-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+      --widget-shadow: 0 28px 60px -12px rgba(0, 0, 0, 0.62),
+                       0 8px 24px -4px rgba(0, 0, 0, 0.36);
+
+      --surface-elevated: rgba(255, 255, 255, 0.065);
+      --surface-elevated-hover: rgba(255, 255, 255, 0.105);
+      --surface-card-featured: linear-gradient(145deg, rgba(10, 132, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 100%);
+      --surface-card-featured-border: rgba(10, 132, 255, 0.32);
+      --surface-pill: rgba(255, 255, 255, 0.07);
+      --surface-pill-active: rgba(255, 255, 255, 0.18);
+
+      --text-primary: #FFFFFF;
+      --text-secondary: rgba(241, 245, 249, 0.78);
+      --text-tertiary: rgba(203, 213, 225, 0.62);
+      --divider: rgba(255, 255, 255, 0.14);
+
+      --btn-primary-bg: #0A84FF;
+      --btn-primary-hover: #2492FF;
+      --btn-primary-text: #FFFFFF;
+      --btn-secondary-bg: rgba(255, 255, 255, 0.09);
+      --btn-secondary-hover: rgba(255, 255, 255, 0.16);
+
+      --offline-bg: rgba(255, 159, 10, 0.13);
+      --offline-border: rgba(255, 159, 10, 0.28);
+      --offline-text: #FFB340;
+
+      --taskbar-bg: rgba(20, 22, 28, 0.78);
+      --taskbar-border: rgba(255, 255, 255, 0.1);
+      --skeleton-base: rgba(255, 255, 255, 0.06);
+      --skeleton-shine: rgba(255, 255, 255, 0.13);
+    }
+
+    /* Tema Claro Translúcido */
+    [data-theme="light"] {
+      --wallpaper-bg: linear-gradient(180deg, #5691c8 0%, #89c4f4 40%, #f6d3b3 78%, #d4e4f7 100%);
+      --widget-bg-rgb: 250, 251, 254;
+      --widget-bg: rgba(var(--widget-bg-rgb), var(--widget-alpha));
+      --widget-toolbar-bg: rgba(250, 251, 254, 0.8);
+      --widget-border: rgba(255, 255, 255, 0.72);
+      --widget-inner-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      --widget-shadow: 0 24px 52px -12px rgba(15, 23, 42, 0.22),
+                       0 6px 18px -4px rgba(15, 23, 42, 0.1),
+                       0 0 0 1px rgba(15, 23, 42, 0.06);
+
+      --surface-elevated: rgba(15, 23, 42, 0.04);
+      --surface-elevated-hover: rgba(15, 23, 42, 0.075);
+      --surface-card-featured: linear-gradient(145deg, rgba(0, 122, 255, 0.11) 0%, rgba(255, 255, 255, 0.65) 100%);
+      --surface-card-featured-border: rgba(0, 122, 255, 0.24);
+      --surface-pill: rgba(15, 23, 42, 0.055);
+      --surface-pill-active: rgba(255, 255, 255, 0.92);
+
+      --text-primary: #0F172A;
+      --text-secondary: rgba(30, 41, 59, 0.78);
+      --text-tertiary: rgba(51, 65, 85, 0.62);
+      --divider: rgba(15, 23, 42, 0.14);
+
+      --btn-primary-bg: #007AFF;
+      --btn-primary-hover: #0066D6;
+      --btn-primary-text: #FFFFFF;
+      --btn-secondary-bg: rgba(15, 23, 42, 0.06);
+      --btn-secondary-hover: rgba(15, 23, 42, 0.11);
+
+      --offline-bg: rgba(245, 158, 11, 0.12);
+      --offline-border: rgba(217, 119, 6, 0.28);
+      --offline-text: #B45309;
+
+      --taskbar-bg: rgba(243, 246, 251, 0.78);
+      --taskbar-border: rgba(15, 23, 42, 0.09);
+      --skeleton-base: rgba(15, 23, 42, 0.06);
+      --skeleton-shine: rgba(255, 255, 255, 0.65);
+    }
+
+    /* ==========================================================================
+       RESET & BASE
+       ========================================================================== */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ==========================================================================
+       DESKTOP SIMULADO WINDOWS 11
+       ========================================================================== */
+    .desktop-stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      background: var(--wallpaper-bg);
+      transition: background 0.45s var(--ease-smooth);
+      overflow: hidden;
+    }
+
+    /* Papel de parede paisagem detalhada atrás do widget */
+    .wallpaper-scene {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .wallpaper-light-only {
+      opacity: 0;
+      transition: opacity 0.45s var(--ease-smooth);
+    }
+
+    .wallpaper-dark-only {
+      opacity: 1;
+      transition: opacity 0.45s var(--ease-smooth);
+    }
+
+    [data-theme="light"] .wallpaper-light-only {
+      opacity: 1;
+    }
+
+    [data-theme="light"] .wallpaper-dark-only {
+      opacity: 0;
+    }
+
+    /* Ícones sutis da área de trabalho para realismo */
+    .desktop-icons {
+      position: absolute;
+      top: 76px;
+      left: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 22px;
+      opacity: 0.78;
+      pointer-events: none;
+    }
+
+    .desktop-icon {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      width: 68px;
+      text-align: center;
+    }
+
+    .desktop-icon-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, 0.15);
+    }
+
+    [data-theme="light"] .desktop-icon-box {
+      background: rgba(255, 255, 255, 0.55);
+      border-color: rgba(255, 255, 255, 0.8);
+    }
+
+    .desktop-icon span {
+      font-size: 11px;
+      font-weight: 500;
+      color: #fff;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+    }
+
+    [data-theme="light"] .desktop-icon span {
+      color: #1e293b;
+      text-shadow: 0 1px 2px rgba(255, 255, 255, 0.85);
+    }
+
+    /* ==========================================================================
+       BARRA DE CONTROLE DO PROTÓTIPO (TOPO, FORA DO WIDGET)
+       ========================================================================== */
+    .qa-toolbar {
+      position: fixed;
+      top: 14px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 6px 12px;
+      border-radius: 14px;
+      background: var(--widget-toolbar-bg);
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      border: 1px solid var(--widget-border);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+      max-width: calc(100vw - 32px);
+      flex-wrap: wrap;
+    }
+
+    .qa-brand {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      padding-right: 10px;
+      border-right: 1px solid var(--divider);
+      letter-spacing: 0.01em;
+    }
+
+    .qa-brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--cal-work);
+      box-shadow: 0 0 8px var(--cal-work);
+    }
+
+    .qa-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .qa-label {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-tertiary);
+      margin-right: 4px;
+    }
+
+    .qa-segmented {
+      display: flex;
+      background: var(--surface-pill);
+      padding: 3px;
+      border-radius: 9px;
+      gap: 2px;
+    }
+
+    .qa-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 4px 9px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.18s var(--ease-smooth);
+      white-space: nowrap;
+    }
+
+    .qa-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .qa-btn.active {
+      background: var(--surface-pill-active);
+      color: var(--text-primary);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+    }
+
+    /* ==========================================================================
+       WIDGET PRINCIPAL (ESTILO MACOS ADAPTADO AO WINDOWS 11)
+       ========================================================================== */
+    .widget-shell {
+      position: absolute;
+      width: var(--widget-width);
+      max-height: calc(100vh - var(--taskbar-height) - 96px);
+      display: flex;
+      flex-direction: column;
+      background: rgba(var(--widget-bg-rgb), var(--widget-alpha));
+      backdrop-filter: blur(var(--widget-blur)) saturate(var(--widget-saturate));
+      -webkit-backdrop-filter: blur(var(--widget-blur)) saturate(var(--widget-saturate));
+      border: 1px solid var(--widget-border);
+      box-shadow: var(--widget-shadow), var(--widget-inner-highlight);
+      border-radius: var(--widget-radius);
+      overflow: hidden;
+      z-index: 50;
+      transition:
+        top 0.42s var(--ease-spring),
+        right 0.42s var(--ease-spring),
+        bottom 0.42s var(--ease-spring),
+        transform 0.32s var(--ease-spring),
+        opacity 0.24s var(--ease-smooth),
+        background 0.2s var(--ease-smooth),
+        border-color 0.2s var(--ease-smooth),
+        box-shadow 0.2s var(--ease-smooth);
+    }
+
+    /* Quando opacidade é baixa (<= 25%): APENAS o fundo fica transparente; fontes e bordas ficam 100% sólidas e nítidas */
+    .widget-shell.is-ultra-transparent {
+      box-shadow: none;
+    }
+
+    [data-theme="dark"] .widget-shell.is-ultra-transparent {
+      --widget-border: #64748B;
+      --divider: #475569;
+      --surface-card-featured-border: #0A84FF;
+      --text-primary: #FFFFFF;
+      --text-secondary: #E2E8F0;
+      --text-tertiary: #CBD5E1;
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+    }
+
+    [data-theme="light"] .widget-shell.is-ultra-transparent {
+      --widget-border: #475569;
+      --divider: #64748B;
+      --surface-card-featured-border: #007AFF;
+      --text-primary: #0F172A;
+      --text-secondary: #1E293B;
+      --text-tertiary: #334155;
+      text-shadow: 0 1px 4px rgba(255, 255, 255, 0.9);
+    }
+
+    .widget-shell.is-ultra-transparent .event-row.is-past {
+      opacity: 1;
+    }
+
+    .widget-shell.is-ultra-transparent .event-row.is-past .event-title,
+    .widget-shell.is-ultra-transparent .event-row.is-past .event-start {
+      color: var(--text-tertiary);
+    }
+
+    .widget-shell.is-no-blur {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    /* Modo: Popover na Bandeja (ancorado no canto inferior direito) */
+    .widget-shell.mode-popover {
+      bottom: calc(var(--taskbar-height) + 12px);
+      right: 14px;
+      transform-origin: bottom right;
+    }
+
+    .widget-shell.mode-popover.is-hidden {
+      opacity: 0;
+      transform: translateY(14px) scale(0.96);
+      pointer-events: none;
+    }
+
+    /* Modo: Widget Fixo no Desktop */
+    .widget-shell.mode-desktop {
+      top: 84px;
+      right: 36px;
+      transform-origin: top right;
+    }
+
+    /* Alça sutil de widget fixo no desktop */
+    .desktop-pin-bar {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 16px 0;
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+    }
+
+    .widget-shell.mode-desktop .desktop-pin-bar {
+      display: flex;
+    }
+
+    .pin-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 7px;
+      border-radius: var(--pill-radius);
+      background: var(--surface-elevated);
+      font-weight: 500;
+    }
+
+    /* ==========================================================================
+       CABEÇALHO DO WIDGET
+       ========================================================================== */
+    .widget-header {
+      padding: 16px 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 11px;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .header-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .header-date-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .header-date {
+      font-size: 17px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      color: var(--text-primary);
+    }
+
+    .header-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--cal-personal);
+      box-shadow: 0 0 0 2px rgba(48, 209, 88, 0.22);
+      flex-shrink: 0;
+    }
+
+    .status-dot.offline {
+      background: var(--cal-amber);
+      box-shadow: 0 0 0 2px rgba(255, 159, 10, 0.24);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      border: 1px solid transparent;
+      background: var(--surface-elevated);
+      color: var(--text-secondary);
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+      transition: all 0.18s var(--ease-smooth);
+    }
+
+    .icon-btn:hover {
+      background: var(--surface-elevated-hover);
+      color: var(--text-primary);
+    }
+
+    .icon-btn:active {
+      transform: scale(0.94);
+    }
+
+    .icon-btn.syncing svg {
+      animation: spin 0.75s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Filtro Rápido por Calendário */
+    .calendar-filters {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .calendar-filters::-webkit-scrollbar {
+      display: none;
+    }
+
+    .filter-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: var(--pill-radius);
+      border: 1px solid transparent;
+      background: var(--surface-pill);
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.18s var(--ease-smooth);
+      white-space: nowrap;
+    }
+
+    .filter-pill:hover {
+      color: var(--text-primary);
+      background: var(--surface-elevated-hover);
+    }
+
+    .filter-pill.active {
+      background: var(--surface-pill-active);
+      color: var(--text-primary);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+
+    .cal-dot {
+      width: 6.5px;
+      height: 6.5px;
+      border-radius: 50%;
+    }
+
+    /* ==========================================================================
+       CORPO DO WIDGET (SCROLL SUAVE)
+       ========================================================================== */
+    .widget-body {
+      padding: 12px 14px 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--divider) transparent;
+    }
+
+    .widget-body::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .widget-body::-webkit-scrollbar-thumb {
+      background: var(--divider);
+      border-radius: 99px;
+    }
+
+    /* Banner Offline (Cache SQLite) */
+    .offline-banner {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 10px;
+      background: var(--offline-bg);
+      border: 1px solid var(--offline-border);
+      color: var(--offline-text);
+      font-size: 11.5px;
+      font-weight: 500;
+      line-height: 1.35;
+    }
+
+    .offline-banner.visible {
+      display: flex;
+    }
+
+    /* ==========================================================================
+       CARD DE DESTAQUE: PRÓXIMA REUNIÃO
+       ========================================================================== */
+    .featured-card {
+      position: relative;
+      padding: 13px 14px;
+      border-radius: var(--card-radius);
+      background: var(--surface-card-featured);
+      border: 1px solid var(--surface-card-featured-border);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      transition: transform 0.2s var(--ease-smooth), border-color 0.2s var(--ease-smooth);
+    }
+
+    .featured-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .countdown-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--cal-work);
+      letter-spacing: -0.01em;
+    }
+
+    .pulse-ring {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--cal-work);
+      position: relative;
+    }
+
+    .pulse-ring::after {
+      content: "";
+      position: absolute;
+      inset: -3px;
+      border-radius: 50%;
+      border: 1.5px solid var(--cal-work);
+      animation: pulse 1.8s ease-out infinite;
+    }
+
+    @keyframes pulse {
+      0% { transform: scale(0.8); opacity: 0.85; }
+      100% { transform: scale(1.9); opacity: 0; }
+    }
+
+    .cal-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: var(--pill-radius);
+      background: rgba(10, 132, 255, 0.14);
+      color: var(--cal-work);
+      font-size: 10.5px;
+      font-weight: 600;
+    }
+
+    .featured-title {
+      font-size: 15px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      line-height: 1.25;
+    }
+
+    .featured-sub {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .featured-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 2px;
+    }
+
+    .btn-meet {
+      flex: 1;
+      height: 34px;
+      border: none;
+      border-radius: 9px;
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-text);
+      font-family: var(--font-sans);
+      font-size: 12.5px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(10, 132, 255, 0.32);
+      transition: all 0.18s var(--ease-smooth);
+    }
+
+    .btn-meet:hover {
+      background: var(--btn-primary-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-meet:active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    .btn-copy {
+      height: 34px;
+      padding: 0 11px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: var(--btn-secondary-bg);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: all 0.18s var(--ease-smooth);
+    }
+
+    .btn-copy:hover {
+      background: var(--btn-secondary-hover);
+    }
+
+    .btn-copy.copied {
+      color: var(--cal-personal);
+      background: rgba(48, 209, 88, 0.14);
+    }
+
+    /* ==========================================================================
+       TIMELINE (HOJE & AMANHÃ)
+       ========================================================================== */
+    .timeline-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+      margin-bottom: 2px;
+    }
+
+    .section-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-tertiary);
+    }
+
+    .section-count {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-tertiary);
+    }
+
+    .event-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .event-row {
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 11px;
+      background: transparent;
+      transition: background 0.16s var(--ease-smooth);
+      cursor: default;
+    }
+
+    .event-row:hover {
+      background: var(--surface-elevated);
+    }
+
+    .event-row.is-past {
+      opacity: 0.5;
+    }
+
+    .event-time-col {
+      width: 44px;
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      text-align: right;
+      line-height: 1.25;
+    }
+
+    .event-start {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .event-end {
+      font-size: 10.5px;
+      color: var(--text-tertiary);
+    }
+
+    .event-bar {
+      width: 3px;
+      border-radius: 99px;
+      flex-shrink: 0;
+      margin: 2px 0;
+    }
+
+    .event-info {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+    }
+
+    .event-title {
+      font-size: 13px;
+      font-weight: 550;
+      color: var(--text-primary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .event-row.is-past .event-title {
+      text-decoration: line-through;
+      text-decoration-color: var(--text-tertiary);
+    }
+
+    .event-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Ações ao passar o mouse */
+    .event-hover-actions {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      opacity: 0;
+      transform: translateX(4px);
+      transition: all 0.16s var(--ease-smooth);
+    }
+
+    .event-row:hover .event-hover-actions {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    .mini-action-btn {
+      height: 24px;
+      padding: 0 8px;
+      border-radius: 6px;
+      border: none;
+      background: var(--btn-secondary-bg);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: background 0.15s;
+    }
+
+    .mini-action-btn.primary {
+      background: rgba(10, 132, 255, 0.18);
+      color: var(--cal-work);
+    }
+
+    .mini-action-btn.primary:hover {
+      background: var(--btn-primary-bg);
+      color: #fff;
+    }
+
+    .mini-action-btn:hover {
+      background: var(--btn-secondary-hover);
+    }
+
+    /* Indicador de Horário Atual ("Agora") */
+    .now-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 4px;
+      margin: 2px 0;
+    }
+
+    .now-label {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--cal-urgent);
+      letter-spacing: 0.02em;
+      white-space: nowrap;
+    }
+
+    .now-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--cal-urgent);
+      flex-shrink: 0;
+      box-shadow: 0 0 6px rgba(255, 69, 58, 0.65);
+    }
+
+    .now-line {
+      flex: 1;
+      height: 1.5px;
+      background: linear-gradient(90deg, var(--cal-urgent) 0%, rgba(255, 69, 58, 0.12) 100%);
+      border-radius: 99px;
+    }
+
+    /* ==========================================================================
+       ESTADO: SEM REUNIÕES HOJE (EMPTY STATE)
+       ========================================================================== */
+    .empty-state {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      padding: 28px 18px 22px;
+      gap: 10px;
+      border-radius: var(--card-radius);
+      background: var(--surface-elevated);
+      border: 1px dashed var(--divider);
+    }
+
+    .empty-state.visible {
+      display: flex;
+    }
+
+    .empty-icon-wrap {
+      width: 50px;
+      height: 50px;
+      border-radius: 14px;
+      background: rgba(48, 209, 88, 0.12);
+      color: var(--cal-personal);
+      display: grid;
+      place-items: center;
+      margin-bottom: 2px;
+    }
+
+    .empty-title {
+      font-size: 14.5px;
+      font-weight: 650;
+      color: var(--text-primary);
+    }
+
+    .empty-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      max-width: 240px;
+      line-height: 1.45;
+    }
+
+    /* ==========================================================================
+       ESTADO: LOADING (SKELETON)
+       ========================================================================== */
+    .loading-state {
+      display: none;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .loading-state.visible {
+      display: flex;
+    }
+
+    .skeleton-box {
+      border-radius: 12px;
+      background: linear-gradient(90deg, var(--skeleton-base) 25%, var(--skeleton-shine) 50%, var(--skeleton-base) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.4s infinite;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    /* ==========================================================================
+       BARRA DE TAREFAS SIMULADA WINDOWS 11
+       ========================================================================== */
+    .win11-taskbar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      height: var(--taskbar-height);
+      background: var(--taskbar-bg);
+      backdrop-filter: blur(24px) saturate(150%);
+      -webkit-backdrop-filter: blur(24px) saturate(150%);
+      border-top: 1px solid var(--taskbar-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 14px;
+      z-index: 100;
+    }
+
+    .taskbar-left {
+      width: 180px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .taskbar-center {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tb-app-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 7px;
+      display: grid;
+      place-items: center;
+      color: var(--text-primary);
+      transition: background 0.15s;
+    }
+
+    .tb-app-icon:hover {
+      background: var(--surface-elevated-hover);
+    }
+
+    .taskbar-tray {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .tray-widget-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 36px;
+      height: 34px;
+      padding: 0;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      cursor: pointer;
+      transition: all 0.16s var(--ease-smooth);
+    }
+
+    .tray-widget-btn:hover,
+    .tray-widget-btn.active {
+      background: var(--surface-elevated-hover);
+      border-color: var(--divider);
+    }
+
+    .tray-notif-badge {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      min-width: 15px;
+      height: 15px;
+      padding: 0 4px;
+      border-radius: 999px;
+      background: var(--cal-urgent);
+      color: #FFFFFF;
+      font-size: 9.5px;
+      font-weight: 700;
+      line-height: 15px;
+      text-align: center;
+      box-shadow: 0 0 0 1.5px var(--taskbar-bg), 0 2px 6px rgba(255, 69, 58, 0.45);
+      transform: scale(1);
+      opacity: 1;
+      transition: transform 0.24s var(--ease-spring), opacity 0.2s var(--ease-smooth);
+      pointer-events: none;
+    }
+
+    .tray-notif-badge.is-cleared {
+      transform: scale(0.35);
+      opacity: 0;
+    }
+
+    .qa-notif-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(255, 69, 58, 0.14);
+      color: var(--text-primary);
+      border: 1px solid rgba(255, 69, 58, 0.28);
+    }
+
+    .qa-notif-btn:hover {
+      background: rgba(255, 69, 58, 0.24);
+    }
+
+    .tray-clock {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      padding: 0 8px;
+      font-size: 11px;
+      line-height: 1.25;
+      color: var(--text-primary);
+    }
+
+    /* ==========================================================================
+       TOAST DE FEEDBACK (MICRO-INTERAÇÃO)
+       ========================================================================== */
+    .toast {
+      position: fixed;
+      bottom: 64px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      padding: 8px 14px;
+      border-radius: 99px;
+      background: var(--widget-bg);
+      backdrop-filter: blur(20px);
+      border: 1px solid var(--widget-border);
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.3);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s var(--ease-spring);
+      z-index: 900;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* ==========================================================================
+       TELA DE CONFIGURAÇÕES (SETTINGS — ESTILO MACOS)
+       ========================================================================== */
+    .settings-view {
+      display: none;
+      flex-direction: column;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    .settings-view.visible {
+      display: flex;
+    }
+
+    .settings-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 14px 16px 12px;
+      border-bottom: 1px solid var(--divider);
+    }
+
+    .back-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 5px 10px 5px 7px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: var(--surface-elevated);
+      color: var(--cal-work);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s var(--ease-smooth);
+    }
+
+    .back-btn:hover {
+      background: var(--surface-elevated-hover);
+    }
+
+    .settings-title {
+      font-size: 14.5px;
+      font-weight: 650;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+    }
+
+    .settings-body {
+      padding: 14px 15px 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      scrollbar-width: thin;
+      scrollbar-color: var(--divider) transparent;
+    }
+
+    /* Sliders e Presets de Transparência */
+    .slider-control {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px 12px;
+    }
+
+    .slider-control + .slider-control {
+      border-top: 1px solid var(--divider);
+    }
+
+    .slider-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 12px;
+    }
+
+    .slider-val {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--cal-work);
+    }
+
+    .mac-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 5px;
+      border-radius: 999px;
+      background: var(--surface-pill);
+      outline: none;
+      cursor: pointer;
+    }
+
+    .mac-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 15px;
+      height: 15px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      border: 1px solid rgba(0, 0, 0, 0.16);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.32);
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+
+    .mac-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    .preset-chip-row {
+      display: flex;
+      gap: 6px;
+      padding: 9px 12px 11px;
+      border-top: 1px solid var(--divider);
+    }
+
+    .preset-chip {
+      flex: 1;
+      height: 28px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: var(--surface-pill);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s var(--ease-smooth);
+    }
+
+    .preset-chip:hover {
+      background: var(--surface-elevated-hover);
+    }
+
+    .preset-chip.active {
+      background: rgba(10, 132, 255, 0.18);
+      border-color: rgba(10, 132, 255, 0.42);
+      color: var(--cal-work);
+    }
+
+    .qa-transp-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(10, 132, 255, 0.14);
+      color: var(--text-primary);
+      border: 1px solid rgba(10, 132, 255, 0.3);
+    }
+
+    .qa-transp-btn.active {
+      background: var(--btn-primary-bg);
+      color: #FFFFFF;
+      border-color: transparent;
+    }
+
+    .settings-body::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .settings-body::-webkit-scrollbar-thumb {
+      background: var(--divider);
+      border-radius: 99px;
+    }
+
+    .settings-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .settings-group-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-tertiary);
+      padding: 0 4px;
+    }
+
+    .settings-card {
+      background: var(--surface-elevated);
+      border: 1px solid var(--divider);
+      border-radius: var(--card-radius);
+      padding: 11px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .settings-card.flush {
+      padding: 0;
+      gap: 0;
+    }
+
+    .settings-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+    }
+
+    .settings-row + .settings-row {
+      border-top: 1px solid var(--divider);
+    }
+
+    .settings-row-label {
+      font-size: 12.5px;
+      font-weight: 550;
+      color: var(--text-primary);
+    }
+
+    .settings-row-sub {
+      font-size: 11px;
+      color: var(--text-secondary);
+      margin-top: 1px;
+    }
+
+    .account-status-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11.5px;
+      color: var(--text-secondary);
+    }
+
+    .account-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 8px;
+      border-radius: var(--pill-radius);
+      background: var(--surface-pill);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .account-pill.connected {
+      background: rgba(48, 209, 88, 0.14);
+      color: var(--cal-personal);
+    }
+
+    .input-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .mac-input {
+      flex: 1;
+      min-width: 0;
+      height: 32px;
+      padding: 0 10px;
+      border-radius: 8px;
+      border: 1px solid var(--divider);
+      background: var(--surface-pill);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      outline: none;
+      transition: border-color 0.18s, box-shadow 0.18s, background 0.18s;
+    }
+
+    .mac-input::placeholder {
+      color: var(--text-tertiary);
+    }
+
+    .mac-input:focus {
+      border-color: var(--cal-work);
+      box-shadow: 0 0 0 2.5px rgba(10, 132, 255, 0.22);
+    }
+
+    .btn-save-inline {
+      height: 32px;
+      padding: 0 11px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: var(--btn-secondary-bg);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.16s var(--ease-smooth);
+    }
+
+    .btn-save-inline:hover {
+      background: var(--btn-secondary-hover);
+    }
+
+    .saved-feedback {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--cal-personal);
+    }
+
+    .saved-feedback.visible {
+      display: flex;
+    }
+
+    .btn-google-oauth {
+      width: 100%;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid var(--divider);
+      background: var(--surface-pill-active);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 12px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      transition: all 0.18s var(--ease-smooth);
+    }
+
+    .btn-google-oauth:hover:not(:disabled) {
+      transform: translateY(-1px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .btn-google-oauth:disabled {
+      opacity: 0.42;
+      cursor: not-allowed;
+    }
+
+    /* Switch estilo macOS */
+    .mac-switch {
+      position: relative;
+      width: 36px;
+      height: 20px;
+      border-radius: 999px;
+      border: none;
+      background: var(--surface-pill-active);
+      cursor: pointer;
+      transition: background 0.2s var(--ease-smooth);
+      flex-shrink: 0;
+    }
+
+    .mac-switch[aria-checked="true"] {
+      background: var(--cal-personal);
+    }
+
+    .mac-switch-knob {
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      background: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+      transition: transform 0.2s var(--ease-spring);
+    }
+
+    .mac-switch[aria-checked="true"] .mac-switch-knob {
+      transform: translateX(16px);
+    }
+
+    /* Segmented compacto */
+    .mini-segmented {
+      display: inline-flex;
+      padding: 2px;
+      border-radius: 8px;
+      background: var(--surface-pill);
+      gap: 2px;
+    }
+
+    .mini-seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: var(--font-sans);
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .mini-seg-btn.active {
+      background: var(--surface-pill-active);
+      color: var(--text-primary);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body data-theme="dark">
+
+  <!-- ========================================================================
+       CENÁRIO DESKTOP WINDOWS 11
+       ======================================================================== -->
+  <div class="desktop-stage">
+
+    <!-- Papel de parede paisagem detalhada estilo macOS (100% vetorial nítido) -->
+    <svg class="wallpaper-scene" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <defs>
+        <linearGradient id="skyDark" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#070b1a"/>
+          <stop offset="45%" stop-color="#132347"/>
+          <stop offset="78%" stop-color="#2b3a67"/>
+          <stop offset="100%" stop-color="#1a2238"/>
+        </linearGradient>
+        <linearGradient id="skyLight" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#3b82c4"/>
+          <stop offset="45%" stop-color="#7cc0eb"/>
+          <stop offset="78%" stop-color="#fbd2b0"/>
+          <stop offset="100%" stop-color="#e3ebf5"/>
+        </linearGradient>
+        <radialGradient id="moonGlow" cx="78%" cy="28%" r="22%">
+          <stop offset="0%" stop-color="#e2e8f0" stop-opacity="0.95"/>
+          <stop offset="20%" stop-color="#93c5fd" stop-opacity="0.35"/>
+          <stop offset="100%" stop-color="#93c5fd" stop-opacity="0"/>
+        </radialGradient>
+        <radialGradient id="sunGlow" cx="76%" cy="28%" r="26%">
+          <stop offset="0%" stop-color="#fffbeb" stop-opacity="0.98"/>
+          <stop offset="24%" stop-color="#fde68a" stop-opacity="0.5"/>
+          <stop offset="100%" stop-color="#fde68a" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="lakeDark" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#182a4a"/>
+          <stop offset="100%" stop-color="#0a1122"/>
+        </linearGradient>
+        <linearGradient id="lakeLight" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#7bb4db"/>
+          <stop offset="100%" stop-color="#3d6f9e"/>
+        </linearGradient>
+      </defs>
+
+      <!-- Céu -->
+      <rect width="1920" height="1080" fill="url(#skyDark)" class="wallpaper-dark-only"/>
+      <rect width="1920" height="1080" fill="url(#skyLight)" class="wallpaper-light-only"/>
+
+      <!-- Lua / Sol posicionados atrás da área direita (onde fica o widget) -->
+      <g class="wallpaper-dark-only">
+        <circle cx="1500" cy="300" r="240" fill="url(#moonGlow)"/>
+        <circle cx="1500" cy="300" r="42" fill="#f8fafc"/>
+        <!-- Estrelas nítidas -->
+        <circle cx="240" cy="140" r="1.8" fill="#fff" opacity="0.85"/>
+        <circle cx="480" cy="95" r="1.4" fill="#fff" opacity="0.7"/>
+        <circle cx="760" cy="180" r="2.1" fill="#e0f2fe" opacity="0.9"/>
+        <circle cx="1120" cy="120" r="1.6" fill="#fff" opacity="0.75"/>
+        <circle cx="1290" cy="210" r="2.2" fill="#bae6fd" opacity="0.9"/>
+        <circle cx="1390" cy="110" r="1.5" fill="#fff" opacity="0.8"/>
+        <circle cx="1640" cy="160" r="2" fill="#fff" opacity="0.9"/>
+        <circle cx="1760" cy="250" r="1.6" fill="#e0f2fe" opacity="0.85"/>
+        <circle cx="1580" cy="430" r="1.8" fill="#fff" opacity="0.75"/>
+        <circle cx="1410" cy="390" r="1.4" fill="#fff" opacity="0.7"/>
+      </g>
+      <g class="wallpaper-light-only">
+        <circle cx="1460" cy="300" r="280" fill="url(#sunGlow)"/>
+        <circle cx="1460" cy="300" r="46" fill="#fffbeb"/>
+      </g>
+
+      <!-- Montanhas distantes -->
+      <path d="M0 680 L220 490 L430 610 L690 420 L940 590 L1210 380 L1470 530 L1710 370 L1920 520 L1920 1080 L0 1080 Z"
+            fill="#1e2d4f" class="wallpaper-dark-only"/>
+      <path d="M0 680 L220 490 L430 610 L690 420 L940 590 L1210 380 L1470 530 L1710 370 L1920 520 L1920 1080 L0 1080 Z"
+            fill="#6c9bc4" class="wallpaper-light-only"/>
+
+      <!-- Picos nevados / iluminados atrás do widget -->
+      <path d="M1210 380 L1285 450 L1240 460 L1210 435 L1175 465 L1145 450 Z" fill="#cbd5e1" opacity="0.45"/>
+      <path d="M1710 370 L1790 455 L1740 468 L1705 435 L1655 465 L1630 445 Z" fill="#e2e8f0" opacity="0.55"/>
+
+      <!-- Montanhas médias -->
+      <path d="M0 740 L180 610 L420 710 L650 560 L920 700 L1180 540 L1430 660 L1660 510 L1920 650 L1920 1080 L0 1080 Z"
+            fill="#15223d" class="wallpaper-dark-only"/>
+      <path d="M0 740 L180 610 L420 710 L650 560 L920 700 L1180 540 L1430 660 L1660 510 L1920 650 L1920 1080 L0 1080 Z"
+            fill="#4d7ea8" class="wallpaper-light-only"/>
+
+      <!-- Lago -->
+      <rect x="0" y="750" width="1920" height="330" fill="url(#lakeDark)" class="wallpaper-dark-only"/>
+      <rect x="0" y="750" width="1920" height="330" fill="url(#lakeLight)" class="wallpaper-light-only"/>
+      <!-- Reflexo no lago -->
+      <ellipse cx="1500" cy="830" rx="180" ry="18" fill="#93c5fd" opacity="0.22"/>
+      <ellipse cx="1500" cy="880" rx="110" ry="10" fill="#e0f2fe" opacity="0.18"/>
+
+      <!-- Floresta de pinheiros nítida (camada principal, inclusive atrás do widget à direita) -->
+      <g fill="#09111e" class="wallpaper-dark-only">
+        <path d="M0 1080 L0 860 L45 770 L90 860 L130 740 L175 865 L220 790 L265 880 L320 755 L365 875 L415 805 L465 890 L520 780 L570 885 L640 820 L700 900 L780 830 L850 910 L960 855 L1040 920 L1140 845 L1210 910 L1290 795 L1340 890 L1390 720 L1445 875 L1505 680 L1560 860 L1615 730 L1670 870 L1735 660 L1795 855 L1855 715 L1920 840 L1920 1080 Z"/>
+        <!-- Pinheiros detalhados à direita (atrás do widget) -->
+        <polygon points="1540,940 1575,770 1610,940"/>
+        <polygon points="1548,860 1575,745 1602,860"/>
+        <polygon points="1645,950 1690,720 1735,950"/>
+        <polygon points="1655,840 1690,690 1725,840"/>
+        <polygon points="1780,960 1825,740 1870,960"/>
+        <polygon points="1792,860 1825,710 1858,860"/>
+      </g>
+      <g fill="#1c3b4d" class="wallpaper-light-only">
+        <path d="M0 1080 L0 860 L45 770 L90 860 L130 740 L175 865 L220 790 L265 880 L320 755 L365 875 L415 805 L465 890 L520 780 L570 885 L640 820 L700 900 L780 830 L850 910 L960 855 L1040 920 L1140 845 L1210 910 L1290 795 L1340 890 L1390 720 L1445 875 L1505 680 L1560 860 L1615 730 L1670 870 L1735 660 L1795 855 L1855 715 L1920 840 L1920 1080 Z"/>
+        <polygon points="1540,940 1575,770 1610,940"/>
+        <polygon points="1548,860 1575,745 1602,860"/>
+        <polygon points="1645,950 1690,720 1735,950"/>
+        <polygon points="1655,840 1690,690 1725,840"/>
+        <polygon points="1780,960 1825,740 1870,960"/>
+        <polygon points="1792,860 1825,710 1858,860"/>
+      </g>
+    </svg>
+
+    <!-- Ícones sutis da área de trabalho -->
+    <div class="desktop-icons" aria-hidden="true">
+      <div class="desktop-icon">
+        <div class="desktop-icon-box">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
+          </svg>
+        </div>
+        <span>Projetos</span>
+      </div>
+      <div class="desktop-icon">
+        <div class="desktop-icon-box">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <rect x="3" y="4" width="18" height="18" rx="3"/>
+            <line x1="16" y1="2" x2="16" y2="6"/>
+            <line x1="8" y1="2" x2="8" y2="6"/>
+            <line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+        </div>
+        <span>GCal Widget</span>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         BARRA DE CONTROLE DISCRETA (TOPO, FORA DO WIDGET)
+         ====================================================================== -->
+    <div class="qa-toolbar" role="toolbar" aria-label="Controles do Protótipo">
+      <div class="qa-brand">
+        <span class="qa-brand-dot"></span>
+        <span>UI/UX QA Prototype</span>
+      </div>
+
+      <div class="qa-group">
+        <span class="qa-label">Modo:</span>
+        <div class="qa-segmented" data-control="mode">
+          <button class="qa-btn active" data-value="popover">Popover na Bandeja</button>
+          <button class="qa-btn" data-value="desktop">Widget Fixo no Desktop</button>
+        </div>
+      </div>
+
+      <div class="qa-group">
+        <span class="qa-label">Tema:</span>
+        <div class="qa-segmented" data-control="theme">
+          <button class="qa-btn active" data-value="dark">Escuro Translúcido</button>
+          <button class="qa-btn" data-value="light">Claro Translúcido</button>
+        </div>
+      </div>
+
+      <div class="qa-group">
+        <span class="qa-label">Estado:</span>
+        <div class="qa-segmented" data-control="state">
+          <button class="qa-btn active" data-value="online">Normal (Online)</button>
+          <button class="qa-btn" data-value="offline">Offline (Cache SQLite)</button>
+          <button class="qa-btn" data-value="empty">Sem Reuniões Hoje</button>
+          <button class="qa-btn" data-value="loading">Loading</button>
+        </div>
+      </div>
+
+      <div class="qa-group">
+        <button id="simNotifBtn" class="qa-btn qa-notif-btn" title="Simular chegada de notificações na bandeja">
+          <span style="width: 7px; height: 7px; border-radius: 50%; background: var(--cal-urgent); display: inline-block;"></span>
+          Simular Notificação
+        </button>
+        <button id="qaTransparentBtn" class="qa-btn qa-transp-btn" title="Alternar 100% Transparente (0% opacidade, 0px blur)">
+          100% Transparente
+        </button>
+      </div>
+    </div>
+
+    <!-- ======================================================================
+         WIDGET DO GOOGLE CALENDAR (ESTILO MACOS)
+         ====================================================================== -->
+    <aside id="calendarWidget" class="widget-shell mode-popover" aria-label="Widget Google Calendar">
+
+      <!-- Barra sutil exibida apenas no modo Widget Fixo no Desktop -->
+      <div class="desktop-pin-bar">
+        <span class="pin-badge">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+          </svg>
+          Fixado no Desktop
+        </span>
+        <span>Arraste ou clique na bandeja</span>
+      </div>
+
+      <!-- Visão Agenda (Padrão) -->
+      <div id="agendaView" style="display: flex; flex-direction: column; overflow: hidden; height: 100%;">
+      <!-- Cabeçalho -->
+      <header class="widget-header">
+        <div class="header-top">
+          <div class="header-date-group">
+            <h1 class="header-date">Sexta, 25 Dez</h1>
+            <div class="header-meta">
+              <span id="statusDot" class="status-dot"></span>
+              <span id="statusText">Sincronizado agora • Google Calendar</span>
+            </div>
+          </div>
+
+          <div class="header-actions">
+            <button id="syncBtn" class="icon-btn" title="Sincronizar agora" aria-label="Sincronizar calendário">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                <path d="M3 3v5h5"/>
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16"/>
+                <path d="M16 16h5v5"/>
+              </svg>
+            </button>
+            <button id="settingsBtn" class="icon-btn" title="Configurações" aria-label="Abrir configurações">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="3"/>
+                <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Filtro rápido por calendário -->
+        <nav class="calendar-filters" aria-label="Filtrar por calendário">
+          <button class="filter-pill active" data-filter="all">Todos</button>
+          <button class="filter-pill" data-filter="work">
+            <span class="cal-dot" style="background: var(--cal-work);"></span>
+            Trabalho
+          </button>
+          <button class="filter-pill" data-filter="personal">
+            <span class="cal-dot" style="background: var(--cal-personal);"></span>
+            Pessoal
+          </button>
+          <button class="filter-pill" data-filter="focus">
+            <span class="cal-dot" style="background: var(--cal-focus);"></span>
+            Foco
+          </button>
+        </nav>
+      </header>
+
+      <!-- Corpo -->
+      <div class="widget-body">
+
+        <!-- Banner Offline -->
+        <div id="offlineBanner" class="offline-banner" role="status">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1">
+            <path d="M1 1l22 22"/>
+            <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"/>
+            <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"/>
+            <path d="M10.71 5.05A16 16 0 0 1 22.58 9"/>
+            <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"/>
+            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"/>
+            <line x1="12" y1="20" x2="12.01" y2="20"/>
+          </svg>
+          <span>Offline — Exibindo cache SQLite local (sync há 14 min)</span>
+        </div>
+
+        <!-- Estado Loading Skeleton -->
+        <div id="loadingState" class="loading-state" aria-hidden="true">
+          <div class="skeleton-box" style="height: 118px;"></div>
+          <div class="skeleton-box" style="height: 14px; width: 42%;"></div>
+          <div class="skeleton-box" style="height: 52px;"></div>
+          <div class="skeleton-box" style="height: 52px;"></div>
+          <div class="skeleton-box" style="height: 52px;"></div>
+        </div>
+
+        <!-- Card de Destaque: Próxima Reunião -->
+        <section id="featuredCard" class="featured-card" aria-label="Próxima reunião">
+          <div class="featured-top">
+            <div class="countdown-pill tabular-nums">
+              <span class="pulse-ring"></span>
+              <span id="countdownText">Em 12 min — Daily Sync</span>
+            </div>
+            <span class="cal-badge">
+              <span class="cal-dot" style="background: var(--cal-work);"></span>
+              Trabalho
+            </span>
+          </div>
+
+          <div>
+            <h2 class="featured-title">Daily Sync — Produto &amp; Engenharia</h2>
+            <div class="featured-sub tabular-nums">
+              <span>10:30 – 11:00</span>
+              <span>•</span>
+              <span>Google Meet • 6 participantes</span>
+            </div>
+          </div>
+
+          <div class="featured-actions">
+            <button id="joinFeaturedBtn" class="btn-meet">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="23 7 16 12 23 17 23 7"/>
+                <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+              </svg>
+              Entrar no Meet
+            </button>
+            <button id="copyFeaturedBtn" class="btn-copy" data-link="https://meet.google.com/abc-defg-hij">
+              <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"/>
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+              <span>Copiar</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- Estado Empty (Sem Reuniões Hoje) -->
+        <section id="emptyState" class="empty-state" aria-label="Sem reuniões hoje">
+          <div class="empty-icon-wrap">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <rect x="3" y="4" width="18" height="18" rx="3"/>
+              <path d="M8 2v4M16 2v4M3 10h18"/>
+              <path d="M9 15l2 2 4-4"/>
+            </svg>
+          </div>
+          <h3 class="empty-title">Dia livre por aqui</h3>
+          <p class="empty-desc">Nenhuma reunião agendada para hoje. Aproveite para focar nas suas tarefas.</p>
+        </section>
+
+        <!-- Timeline: Hoje -->
+        <section id="todaySection" class="timeline-section" aria-label="Eventos de hoje">
+          <div class="section-header">
+            <span class="section-title">Hoje</span>
+            <span id="todayCount" class="section-count tabular-nums">4 eventos</span>
+          </div>
+          <div id="todayList" class="event-list"></div>
+        </section>
+
+        <!-- Timeline: Amanhã -->
+        <section id="tomorrowSection" class="timeline-section" aria-label="Eventos de amanhã">
+          <div class="section-header">
+            <span class="section-title">Amanhã • Sáb, 26 Dez</span>
+            <span id="tomorrowCount" class="section-count tabular-nums">2 eventos</span>
+          </div>
+          <div id="tomorrowList" class="event-list"></div>
+        </section>
+
+      </div>
+      </div>
+
+      <!-- Visão Configurações (Settings) -->
+      <div id="settingsView" class="settings-view" aria-label="Configurações do Widget">
+        <header class="settings-header">
+          <button id="backToAgendaBtn" class="back-btn" aria-label="Voltar para Agenda">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="15 18 9 12 15 6"/>
+            </svg>
+            Voltar
+          </button>
+          <span class="settings-title">Configurações</span>
+          <span style="width: 58px;"></span>
+        </header>
+
+        <div class="settings-body">
+
+          <!-- Seção 1: Conta Google (OAuth 2.0) -->
+          <div class="settings-group">
+            <div class="settings-group-title">Conta Google (OAuth 2.0)</div>
+            <div class="settings-card">
+              <div class="account-status-row">
+                <span>Status da conta</span>
+                <span id="accountStatusPill" class="account-pill">
+                  <span class="cal-dot" style="background: var(--cal-amber);"></span>
+                  Desconectada
+                </span>
+              </div>
+
+              <div style="display: flex; flex-direction: column; gap: 6px;">
+                <label for="clientIdInput" style="font-size: 11px; color: var(--text-secondary); font-weight: 500;">Google Client ID</label>
+                <div class="input-group">
+                  <input id="clientIdInput" class="mac-input" type="text" placeholder="xxxx.apps.googleusercontent.com" autocomplete="off" />
+                  <button id="saveClientIdBtn" class="btn-save-inline">Salvar ID</button>
+                </div>
+                <div id="clientIdFeedback" class="saved-feedback">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
+                    <polyline points="20 6 9 17 4 12"/>
+                  </svg>
+                  <span>Salvo com segurança</span>
+                </div>
+              </div>
+
+              <button id="oauthConnectBtn" class="btn-google-oauth" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24">
+                  <path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.5h6.5c-.3 1.5-1.1 2.8-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.8z"/>
+                  <path fill="#34A853" d="M12 24c3.2 0 6-1.1 8-2.9l-3.9-3c-1.1.7-2.5 1.2-4.1 1.2-3.2 0-5.9-2.1-6.9-5H1.1v3.1C3.1 21.3 7.2 24 12 24z"/>
+                  <path fill="#FBBC05" d="M5.1 14.3c-.2-.7-.4-1.5-.4-2.3s.1-1.6.4-2.3V6.6H1.1C.4 8.2 0 10.1 0 12s.4 3.8 1.1 5.4l4-3.1z"/>
+                  <path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4C17.9 1.2 15.2 0 12 0 7.2 0 3.1 2.7 1.1 6.6l4 3.1c1-2.9 3.7-4.9 6.9-4.9z"/>
+                </svg>
+                <span>Conectar com Google</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Seção 2: Alternativa Rápida (Secret ICS) -->
+          <div class="settings-group">
+            <div class="settings-group-title">Alternativa Rápida (Secret ICS)</div>
+            <div class="settings-card">
+              <div style="font-size: 11px; color: var(--text-secondary); line-height: 1.4;">
+                Cole a URL secreta <code style="font-family: monospace;">.ics</code> do seu Google Calendar para sincronização somente leitura.
+              </div>
+              <div class="input-group">
+                <input id="icsUrlInput" class="mac-input" type="url" placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" autocomplete="off" />
+                <button id="saveIcsBtn" class="btn-save-inline">Salvar</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Seção 3: Aparência & Transparência -->
+          <div class="settings-group">
+            <div class="settings-group-title">Aparência &amp; Transparência</div>
+            <div class="settings-card flush">
+              <div class="slider-control">
+                <div class="slider-head">
+                  <span class="settings-row-label">Opacidade do Fundo</span>
+                  <span id="opacityValueLabel" class="slider-val tabular-nums">72%</span>
+                </div>
+                <input id="opacitySlider" class="mac-slider" type="range" min="0" max="95" value="72" aria-label="Opacidade do Fundo" />
+              </div>
+
+              <div class="slider-control">
+                <div class="slider-head">
+                  <span class="settings-row-label">Desfoque (Blur)</span>
+                  <span id="blurValueLabel" class="slider-val tabular-nums">28px</span>
+                </div>
+                <input id="blurSlider" class="mac-slider" type="range" min="0" max="32" value="28" aria-label="Desfoque do Fundo" />
+              </div>
+
+              <div class="preset-chip-row">
+                <button id="presetTransparentBtn" type="button" class="preset-chip">100% Transparente</button>
+                <button id="presetGlassBtn" type="button" class="preset-chip active">Vidro Padrão</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Seção 4: Preferências do Widget -->
+          <div class="settings-group">
+            <div class="settings-group-title">Preferências do Widget</div>
+            <div class="settings-card flush">
+              <div class="settings-row">
+                <div>
+                  <div class="settings-row-label">Iniciar com o Windows</div>
+                  <div class="settings-row-sub">Abrir automaticamente na bandeja</div>
+                </div>
+                <button id="autostartSwitch" class="mac-switch" role="switch" aria-checked="true" aria-label="Iniciar com o Windows">
+                  <span class="mac-switch-knob"></span>
+                </button>
+              </div>
+
+              <div class="settings-row">
+                <div>
+                  <div class="settings-row-label">Sincronização</div>
+                  <div class="settings-row-sub">Intervalo automático</div>
+                </div>
+                <div class="mini-segmented" data-pref="syncInterval">
+                  <button class="mini-seg-btn" data-val="5">5m</button>
+                  <button class="mini-seg-btn active" data-val="10">10m</button>
+                  <button class="mini-seg-btn" data-val="15">15m</button>
+                </div>
+              </div>
+
+              <div class="settings-row">
+                <div>
+                  <div class="settings-row-label">Modo de exibição</div>
+                  <div class="settings-row-sub">Bandeja ou área de trabalho</div>
+                </div>
+                <div class="mini-segmented" data-pref="displayMode">
+                  <button class="mini-seg-btn active" data-val="popover">Popover</button>
+                  <button class="mini-seg-btn" data-val="desktop">Fixo</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </aside>
+
+    <!-- ======================================================================
+         BARRA DE TAREFAS WINDOWS 11 SIMULADA
+         ====================================================================== -->
+    <footer class="win11-taskbar" aria-label="Barra de tarefas do Windows 11">
+      <div class="taskbar-left">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="2">
+          <path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/>
+        </svg>
+        <span class="tabular-nums">24°C Ensolarado</span>
+      </div>
+
+      <div class="taskbar-center">
+        <!-- Iniciar Windows 11 -->
+        <div class="tb-app-icon" title="Iniciar">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="#38BDF8">
+            <rect x="3" y="3" width="8.5" height="8.5" rx="1.5"/>
+            <rect x="12.5" y="3" width="8.5" height="8.5" rx="1.5"/>
+            <rect x="3" y="12.5" width="8.5" height="8.5" rx="1.5"/>
+            <rect x="12.5" y="12.5" width="8.5" height="8.5" rx="1.5"/>
+          </svg>
+        </div>
+        <!-- Explorer -->
+        <div class="tb-app-icon" title="Explorador de Arquivos">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2">
+            <path d="M3 7v10a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-6l-2-2H5a2 2 0 0 0-2 2z"/>
+          </svg>
+        </div>
+        <!-- Terminal -->
+        <div class="tb-app-icon" title="Terminal">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="4 17 10 11 4 5"/>
+            <line x1="12" y1="19" x2="20" y2="19"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- System Tray -->
+      <div class="taskbar-tray">
+        <button id="trayToggleBtn" class="tray-widget-btn active" title="Google Calendar — Abrir/Fechar Widget" aria-label="Abrir ou fechar Widget Google Calendar">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.95" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="3.5"/>
+            <line x1="16" y1="2" x2="16" y2="6"/>
+            <line x1="8" y1="2" x2="8" y2="6"/>
+            <line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+          <span id="trayNotifBadge" class="tray-notif-badge tabular-nums" aria-label="3 notificações não lidas">3</span>
+        </button>
+
+        <div class="tray-clock tabular-nums">
+          <span>10:18</span>
+          <span style="color: var(--text-secondary);">25/12/2026</span>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Toast de feedback -->
+    <div id="toast" class="toast" role="status" aria-live="polite">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--cal-personal)" stroke-width="2.4">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+      <span id="toastMsg">Link copiado!</span>
+    </div>
+
+  </div>
+
+  <!-- ========================================================================
+       LÓGICA INTERATIVA DO PROTÓTIPO
+       ======================================================================== -->
+  <script>
+    const EVENTS_DATA = {
+      today: [
+        {
+          id: 'e1',
+          start: '09:00',
+          end: '09:45',
+          title: 'Revisão de Arquitetura — Desktop Sync',
+          location: 'Google Meet',
+          calendar: 'work',
+          color: 'var(--cal-work)',
+          isPast: true,
+          meetUrl: 'https://meet.google.com/arq-sync-001'
+        },
+        {
+          id: 'now',
+          isNowMarker: true,
+          time: '10:18'
+        },
+        {
+          id: 'e2',
+          start: '10:30',
+          end: '11:00',
+          title: 'Daily Sync — Produto & Engenharia',
+          location: 'Google Meet • 6 pessoas',
+          calendar: 'work',
+          color: 'var(--cal-work)',
+          isPast: false,
+          meetUrl: 'https://meet.google.com/abc-defg-hij'
+        },
+        {
+          id: 'e3',
+          start: '13:30',
+          end: '15:00',
+          title: 'Deep Work: Interface Glassmorphism',
+          location: 'Bloco de Foco • Silenciado',
+          calendar: 'focus',
+          color: 'var(--cal-focus)',
+          isPast: false,
+          meetUrl: null
+        },
+        {
+          id: 'e4',
+          start: '16:00',
+          end: '16:45',
+          title: '1:1 Design Review',
+          location: 'Google Meet',
+          calendar: 'work',
+          color: 'var(--cal-work)',
+          isPast: false,
+          meetUrl: 'https://meet.google.com/des-rev-101'
+        },
+        {
+          id: 'e5',
+          start: '18:30',
+          end: '19:30',
+          title: 'Academia & Corrida no Parque',
+          location: 'Parque Ibirapuera',
+          calendar: 'personal',
+          color: 'var(--cal-personal)',
+          isPast: false,
+          meetUrl: null
+        }
+      ],
+      tomorrow: [
+        {
+          id: 't1',
+          start: '10:00',
+          end: '11:00',
+          title: 'Alinhamento Semanal de Roadmap',
+          location: 'Google Meet',
+          calendar: 'work',
+          color: 'var(--cal-work)',
+          meetUrl: 'https://meet.google.com/rmp-2026-xyz'
+        },
+        {
+          id: 't2',
+          start: '14:00',
+          end: '15:00',
+          title: 'Almoço em Família',
+          location: 'Casa',
+          calendar: 'personal',
+          color: 'var(--cal-personal)',
+          meetUrl: null
+        }
+      ]
+    };
+
+    const state = {
+      mode: 'popover',     // popover | desktop
+      theme: 'dark',       // dark | light
+      appState: 'online',  // online | offline | empty | loading
+      filter: 'all',       // all | work | personal | focus
+      view: 'agenda',      // agenda | settings
+      popoverOpen: true,
+      unreadCount: 3,
+      clientId: '',
+      oauthConnected: false,
+      autostart: true,
+      syncInterval: '10',
+      bgOpacity: 72,       // 0 a 95 (%)
+      bgBlur: 28,          // 0 a 32 (px)
+      countdownSeconds: 12 * 60
+    };
+
+    // Elementos
+    const widget = document.getElementById('calendarWidget');
+    const qaTransparentBtn = document.getElementById('qaTransparentBtn');
+    const opacitySlider = document.getElementById('opacitySlider');
+    const blurSlider = document.getElementById('blurSlider');
+    const opacityValueLabel = document.getElementById('opacityValueLabel');
+    const blurValueLabel = document.getElementById('blurValueLabel');
+    const presetTransparentBtn = document.getElementById('presetTransparentBtn');
+    const presetGlassBtn = document.getElementById('presetGlassBtn');
+    const agendaView = document.getElementById('agendaView');
+    const settingsView = document.getElementById('settingsView');
+    const settingsBtn = document.getElementById('settingsBtn');
+    const backToAgendaBtn = document.getElementById('backToAgendaBtn');
+    const clientIdInput = document.getElementById('clientIdInput');
+    const saveClientIdBtn = document.getElementById('saveClientIdBtn');
+    const clientIdFeedback = document.getElementById('clientIdFeedback');
+    const oauthConnectBtn = document.getElementById('oauthConnectBtn');
+    const accountStatusPill = document.getElementById('accountStatusPill');
+    const icsUrlInput = document.getElementById('icsUrlInput');
+    const saveIcsBtn = document.getElementById('saveIcsBtn');
+    const autostartSwitch = document.getElementById('autostartSwitch');
+    const trayToggleBtn = document.getElementById('trayToggleBtn');
+    const trayNotifBadge = document.getElementById('trayNotifBadge');
+    const simNotifBtn = document.getElementById('simNotifBtn');
+    const statusDot = document.getElementById('statusDot');
+    const statusText = document.getElementById('statusText');
+    const offlineBanner = document.getElementById('offlineBanner');
+    const loadingState = document.getElementById('loadingState');
+    const featuredCard = document.getElementById('featuredCard');
+    const emptyState = document.getElementById('emptyState');
+    const todaySection = document.getElementById('todaySection');
+    const tomorrowSection = document.getElementById('tomorrowSection');
+    const todayList = document.getElementById('todayList');
+    const tomorrowList = document.getElementById('tomorrowList');
+    const todayCount = document.getElementById('todayCount');
+    const tomorrowCount = document.getElementById('tomorrowCount');
+    const syncBtn = document.getElementById('syncBtn');
+    const toast = document.getElementById('toast');
+    const toastMsg = document.getElementById('toastMsg');
+    const countdownText = document.getElementById('countdownText');
+
+    let toastTimer = null;
+    function showToast(message) {
+      toastMsg.textContent = message;
+      toast.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    function renderEventRow(ev) {
+      if (ev.isNowMarker) {
+        return `
+          <div class="now-indicator" aria-label="Horário atual">
+            <span class="now-label tabular-nums">Agora • ${ev.time}</span>
+            <span class="now-dot"></span>
+            <span class="now-line"></span>
+          </div>
+        `;
+      }
+
+      const actionsHtml = ev.meetUrl ? `
+        <div class="event-hover-actions">
+          <button class="mini-action-btn primary" onclick="handleJoin('${ev.title}')">Entrar</button>
+          <button class="mini-action-btn" onclick="handleCopy('${ev.meetUrl}', this)" title="Copiar link">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <rect x="9" y="9" width="13" height="13" rx="2"/>
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+            </svg>
+          </button>
+        </div>
+      ` : '';
+
+      return `
+        <div class="event-row ${ev.isPast ? 'is-past' : ''}">
+          <div class="event-time-col tabular-nums">
+            <span class="event-start">${ev.start}</span>
+            <span class="event-end">${ev.end}</span>
+          </div>
+          <div class="event-bar" style="background: ${ev.color};"></div>
+          <div class="event-info">
+            <div class="event-title">${ev.title}</div>
+            <div class="event-meta">${ev.location}</div>
+          </div>
+          ${actionsHtml}
+        </div>
+      `;
+    }
+
+    function renderTimeline() {
+      const filterFn = (ev) => ev.isNowMarker || state.filter === 'all' || ev.calendar === state.filter;
+      const todayFiltered = EVENTS_DATA.today.filter(filterFn);
+      const tomorrowFiltered = EVENTS_DATA.tomorrow.filter(filterFn);
+
+      const todayEventsOnly = todayFiltered.filter(e => !e.isNowMarker);
+      todayCount.textContent = `${todayEventsOnly.length} ${todayEventsOnly.length === 1 ? 'evento' : 'eventos'}`;
+      tomorrowCount.textContent = `${tomorrowFiltered.length} ${tomorrowFiltered.length === 1 ? 'evento' : 'eventos'}`;
+
+      todayList.innerHTML = todayFiltered.map(renderEventRow).join('');
+      tomorrowList.innerHTML = tomorrowFiltered.map(renderEventRow).join('');
+    }
+
+    function applyState() {
+      // Tema
+      document.body.setAttribute('data-theme', state.theme);
+
+      // Modo
+      widget.classList.toggle('mode-popover', state.mode === 'popover');
+      widget.classList.toggle('mode-desktop', state.mode === 'desktop');
+
+      if (state.mode === 'desktop') {
+        widget.classList.remove('is-hidden');
+        state.popoverOpen = true;
+      } else {
+        widget.classList.toggle('is-hidden', !state.popoverOpen);
+      }
+      trayToggleBtn.classList.toggle('active', state.mode === 'popover' && state.popoverOpen);
+
+      // Estados da aplicação
+      const isOffline = state.appState === 'offline';
+      const isEmpty = state.appState === 'empty';
+      const isLoading = state.appState === 'loading';
+
+      statusDot.classList.toggle('offline', isOffline);
+      statusText.textContent = isOffline
+        ? 'Offline • Cache SQLite (há 14 min)'
+        : isLoading
+          ? 'Sincronizando com Google Calendar...'
+          : 'Sincronizado agora • Google Calendar';
+
+      offlineBanner.classList.toggle('visible', isOffline);
+      loadingState.classList.toggle('visible', isLoading);
+
+      featuredCard.classList.toggle('hidden', isLoading || isEmpty);
+      emptyState.classList.toggle('visible', !isLoading && isEmpty);
+      todaySection.classList.toggle('hidden', isLoading || isEmpty);
+      tomorrowSection.classList.toggle('hidden', isLoading);
+
+      // Visão Agenda vs Configurações
+      const isSettings = state.view === 'settings';
+      agendaView.classList.toggle('hidden', isSettings);
+      settingsView.classList.toggle('visible', isSettings);
+
+      // Sincroniza modo na tela de configurações e barra QA
+      document.querySelectorAll('[data-control="mode"] .qa-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.value === state.mode);
+      });
+      document.querySelectorAll('[data-pref="displayMode"] .mini-seg-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.val === state.mode);
+      });
+
+      // Transparência & Blur dinâmicos
+      const alpha = (state.bgOpacity / 100).toFixed(2);
+      const isNoBlur = state.bgBlur === 0;
+      const isUltraTransparent = state.bgOpacity <= 25;
+      document.documentElement.style.setProperty('--widget-alpha', alpha);
+      document.documentElement.style.setProperty('--widget-blur', `${state.bgBlur}px`);
+      document.documentElement.style.setProperty('--widget-saturate', isNoBlur ? '100%' : '160%');
+
+      widget.classList.toggle('is-no-blur', isNoBlur);
+      widget.classList.toggle('is-ultra-transparent', isUltraTransparent);
+
+      opacitySlider.value = String(state.bgOpacity);
+      blurSlider.value = String(state.bgBlur);
+      opacityValueLabel.textContent = `${state.bgOpacity}%`;
+      blurValueLabel.textContent = `${state.bgBlur}px`;
+
+      const isFullTransparent = state.bgOpacity === 0 && state.bgBlur === 0;
+      qaTransparentBtn.classList.toggle('active', isFullTransparent);
+      presetTransparentBtn.classList.toggle('active', isFullTransparent);
+      presetGlassBtn.classList.toggle('active', state.bgOpacity === 72 && state.bgBlur === 28);
+
+      updateTrayBadge();
+
+      renderTimeline();
+    }
+
+    function updateTrayBadge() {
+      if (state.unreadCount > 0) {
+        trayNotifBadge.textContent = state.unreadCount > 9 ? '9+' : String(state.unreadCount);
+        trayNotifBadge.setAttribute('aria-label', `${state.unreadCount} notificações não lidas`);
+        trayNotifBadge.classList.remove('is-cleared');
+      } else {
+        trayNotifBadge.classList.add('is-cleared');
+        trayNotifBadge.setAttribute('aria-label', 'Nenhuma notificação não lida');
+      }
+    }
+
+    function clearNotifications() {
+      if (state.unreadCount > 0) {
+        state.unreadCount = 0;
+        // Transparência & Blur dinâmicos
+      const alpha = (state.bgOpacity / 100).toFixed(2);
+      const isNoBlur = state.bgBlur === 0;
+      const isUltraTransparent = state.bgOpacity <= 25;
+      document.documentElement.style.setProperty('--widget-alpha', alpha);
+      document.documentElement.style.setProperty('--widget-blur', `${state.bgBlur}px`);
+      document.documentElement.style.setProperty('--widget-saturate', isNoBlur ? '100%' : '160%');
+
+      widget.classList.toggle('is-no-blur', isNoBlur);
+      widget.classList.toggle('is-ultra-transparent', isUltraTransparent);
+
+      opacitySlider.value = String(state.bgOpacity);
+      blurSlider.value = String(state.bgBlur);
+      opacityValueLabel.textContent = `${state.bgOpacity}%`;
+      blurValueLabel.textContent = `${state.bgBlur}px`;
+
+      const isFullTransparent = state.bgOpacity === 0 && state.bgBlur === 0;
+      qaTransparentBtn.classList.toggle('active', isFullTransparent);
+      presetTransparentBtn.classList.toggle('active', isFullTransparent);
+      presetGlassBtn.classList.toggle('active', state.bgOpacity === 72 && state.bgBlur === 28);
+
+      updateTrayBadge();
+      }
+    }
+
+    // Ações globais
+    window.handleJoin = function(title) {
+      showToast(`Abrindo Google Meet: ${title}`);
+    };
+
+    window.handleCopy = function(url, btnEl) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(url).catch(() => {});
+      }
+      showToast('Link do Meet copiado para a área de transferência');
+      if (btnEl) {
+        const original = btnEl.innerHTML;
+        btnEl.innerHTML = '✓';
+        btnEl.style.color = 'var(--cal-personal)';
+        setTimeout(() => {
+          btnEl.innerHTML = original;
+          btnEl.style.color = '';
+        }, 1600);
+      }
+    };
+
+    // Controles da barra QA
+    document.querySelectorAll('.qa-segmented').forEach(group => {
+      const control = group.dataset.control;
+      group.querySelectorAll('.qa-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          group.querySelectorAll('.qa-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          const val = btn.dataset.value;
+
+          if (control === 'mode') state.mode = val;
+          if (control === 'theme') state.theme = val;
+          if (control === 'state') state.appState = val;
+
+          applyState();
+        });
+      });
+    });
+
+    // Filtros de calendário
+    document.querySelectorAll('.filter-pill').forEach(pill => {
+      pill.addEventListener('click', () => {
+        document.querySelectorAll('.filter-pill').forEach(p => p.classList.remove('active'));
+        pill.classList.add('active');
+        state.filter = pill.dataset.filter;
+        renderTimeline();
+      });
+    });
+
+    // Toggle bandeja e limpeza suave de notificações ao abrir/ler
+    trayToggleBtn.addEventListener('click', () => {
+      if (state.mode !== 'popover') {
+        state.mode = 'popover';
+        document.querySelectorAll('[data-control="mode"] .qa-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.value === 'popover');
+        });
+        state.popoverOpen = true;
+        clearNotifications();
+      } else {
+        state.popoverOpen = !state.popoverOpen;
+        if (state.popoverOpen) {
+          clearNotifications();
+        }
+      }
+      applyState();
+    });
+
+    // Ler notificações ao interagir com o widget
+    widget.addEventListener('click', () => {
+      clearNotifications();
+    });
+
+    // Botão QA: Simular Notificação
+    simNotifBtn.addEventListener('click', () => {
+      state.unreadCount = state.unreadCount === 0 ? 3 : state.unreadCount + 1;
+      if (state.mode === 'popover') {
+        state.popoverOpen = false;
+      }
+      applyState();
+      showToast(`${state.unreadCount} notificações pendentes na bandeja`);
+    });
+
+    // Alternar Agenda <-> Configurações
+    settingsBtn.addEventListener('click', () => {
+      state.view = 'settings';
+      applyState();
+    });
+
+    backToAgendaBtn.addEventListener('click', () => {
+      state.view = 'agenda';
+      applyState();
+    });
+
+    // Salvar Client ID (OAuth 2.0)
+    saveClientIdBtn.addEventListener('click', () => {
+      const val = clientIdInput.value.trim();
+      if (!val) {
+        showToast('Informe um Google Client ID válido');
+        clientIdInput.focus();
+        return;
+      }
+      state.clientId = val;
+      clientIdFeedback.classList.add('visible');
+      oauthConnectBtn.disabled = false;
+      showToast('Client ID salvo com segurança');
+    });
+
+    // Conectar com Google (Simulação OAuth 2.0)
+    oauthConnectBtn.addEventListener('click', () => {
+      if (!state.clientId) return;
+      state.oauthConnected = !state.oauthConnected;
+      if (state.oauthConnected) {
+        accountStatusPill.classList.add('connected');
+        accountStatusPill.innerHTML = '<span class="cal-dot" style="background: var(--cal-personal);"></span>Conectada • dev@gmail.com';
+        oauthConnectBtn.querySelector('span').textContent = 'Desconectar conta';
+        showToast('Conta Google conectada via OAuth 2.0');
+      } else {
+        accountStatusPill.classList.remove('connected');
+        accountStatusPill.innerHTML = '<span class="cal-dot" style="background: var(--cal-amber);"></span>Desconectada';
+        oauthConnectBtn.querySelector('span').textContent = 'Conectar com Google';
+        showToast('Conta desconectada');
+      }
+    });
+
+    // Salvar URL .ics
+    saveIcsBtn.addEventListener('click', () => {
+      const url = icsUrlInput.value.trim();
+      if (!url) {
+        showToast('Cole a URL secreta .ics do Google Calendar');
+        icsUrlInput.focus();
+        return;
+      }
+      showToast('Feed .ics salvo com sucesso');
+    });
+
+    // Preferências: Iniciar com Windows
+    autostartSwitch.addEventListener('click', () => {
+      state.autostart = !state.autostart;
+      autostartSwitch.setAttribute('aria-checked', String(state.autostart));
+      showToast(state.autostart ? 'Início automático ativado' : 'Início automático desativado');
+    });
+
+    // Preferências: Intervalo e Modo
+    document.querySelectorAll('.mini-segmented').forEach(seg => {
+      const pref = seg.dataset.pref;
+      seg.querySelectorAll('.mini-seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          seg.querySelectorAll('.mini-seg-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          if (pref === 'syncInterval') {
+            state.syncInterval = btn.dataset.val;
+            showToast(`Sincronização a cada ${state.syncInterval} min`);
+          } else if (pref === 'displayMode') {
+            state.mode = btn.dataset.val;
+            applyState();
+          }
+        });
+      });
+    });
+
+    // Controles de Transparência & Blur (Configurações + QA)
+    opacitySlider.addEventListener('input', (e) => {
+      state.bgOpacity = Number(e.target.value);
+      applyState();
+    });
+
+    blurSlider.addEventListener('input', (e) => {
+      state.bgBlur = Number(e.target.value);
+      applyState();
+    });
+
+    presetTransparentBtn.addEventListener('click', () => {
+      state.bgOpacity = 0;
+      state.bgBlur = 0;
+      applyState();
+      showToast('Fundo 100% transparente (0% opacidade, 0px blur)');
+    });
+
+    presetGlassBtn.addEventListener('click', () => {
+      state.bgOpacity = 72;
+      state.bgBlur = 28;
+      applyState();
+      showToast('Vidro padrão restaurado');
+    });
+
+    qaTransparentBtn.addEventListener('click', () => {
+      const isFullTransparent = state.bgOpacity === 0 && state.bgBlur === 0;
+      if (isFullTransparent) {
+        state.bgOpacity = 72;
+        state.bgBlur = 28;
+        showToast('Vidro padrão restaurado (72% / 28px)');
+      } else {
+        state.bgOpacity = 0;
+        state.bgBlur = 0;
+        showToast('100% Transparente ativado (0% / 0px)');
+      }
+      applyState();
+    });
+
+    // Botão sincronizar
+    syncBtn.addEventListener('click', () => {
+      if (state.appState === 'offline') {
+        showToast('Sem conexão — usando cache SQLite local');
+        return;
+      }
+      syncBtn.classList.add('syncing');
+      statusText.textContent = 'Sincronizando...';
+      setTimeout(() => {
+        syncBtn.classList.remove('syncing');
+        statusText.textContent = 'Sincronizado agora • Google Calendar';
+        showToast('Calendário atualizado com sucesso');
+      }, 900);
+    });
+
+    // Botões do card em destaque
+    document.getElementById('joinFeaturedBtn').addEventListener('click', () => {
+      window.handleJoin('Daily Sync — Produto & Engenharia');
+    });
+
+    const copyFeaturedBtn = document.getElementById('copyFeaturedBtn');
+    copyFeaturedBtn.addEventListener('click', () => {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(copyFeaturedBtn.dataset.link).catch(() => {});
+      }
+      copyFeaturedBtn.classList.add('copied');
+      copyFeaturedBtn.querySelector('span').textContent = 'Copiado!';
+      showToast('Link do Meet copiado!');
+      setTimeout(() => {
+        copyFeaturedBtn.classList.remove('copied');
+        copyFeaturedBtn.querySelector('span').textContent = 'Copiar';
+      }, 1800);
+    });
+
+    // Contagem regressiva ao vivo (simulação realista)
+    setInterval(() => {
+      if (state.countdownSeconds > 60) {
+        state.countdownSeconds--;
+        const mins = Math.ceil(state.countdownSeconds / 60);
+        countdownText.textContent = `Em ${mins} min — Daily Sync`;
+      }
+    }, 1000);
+
+    // Inicializar
+    applyState();
+  </script>
+</body>
+</html>

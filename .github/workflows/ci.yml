@@ -1,0 +1,53 @@
+name: CI — Testes e Build Windows
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: "src-tauri"
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run Frontend Tests (Vitest)
+        run: npm test
+
+      - name: Run TypeScript Check & Vite Build
+        run: npm run build
+
+      - name: Run Rust Backend Tests
+        working-directory: src-tauri
+        run: cargo test
+
+      - name: Build Tauri Release (Bundle)
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: "v0.1.0-ci"
+          releaseName: "GCal Widget CI Build"
+          releaseDraft: true
+          prerelease: true
