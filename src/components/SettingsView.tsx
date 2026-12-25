@@ -5,6 +5,12 @@ import {
   startGoogleOAuthFlow,
 } from "../services/authService";
 import { validateIcsUrl } from "../services/icsParser";
+import {
+  checkForUpdates,
+  downloadUpdateToDownloads,
+  installDownloadedUpdate,
+  UpdateCheckResult,
+} from "../services/updaterService";
 import { WidgetSettings, WindowPosition } from "../types/calendar";
 
 interface SettingsViewProps {
@@ -26,6 +32,12 @@ export function SettingsView({
   const [isAuthorizing, setIsAuthorizing] = useState(false);
   const [icsSavedMsg, setIcsSavedMsg] = useState("");
   const [icsErrorMsg, setIcsErrorMsg] = useState("");
+  const [updateInfo, setUpdateInfo] = useState<UpdateCheckResult | null>(null);
+  const [updateStatusMsg, setUpdateStatusMsg] = useState("");
+  const [updateErrorMsg, setUpdateErrorMsg] = useState("");
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [isDownloadingUpdate, setIsDownloadingUpdate] = useState(false);
+  const [downloadedPath, setDownloadedPath] = useState<string | null>(null);
   const idTimerRef = useRef<number | null>(null);
   const icsTimerRef = useRef<number | null>(null);
 
@@ -118,6 +130,68 @@ export function SettingsView({
       setAuthErrorMsg(msg);
     } finally {
       setIsAuthorizing(false);
+    }
+  };
+
+  const handleCheckUpdate = async () => {
+    setUpdateErrorMsg("");
+    setUpdateStatusMsg("");
+    setIsCheckingUpdate(true);
+    try {
+      const res = await checkForUpdates();
+      setUpdateInfo(res);
+      if (!res.updateAvailable) {
+        setUpdateStatusMsg(`Você já está na versão mais recente (v${res.currentVersion}).`);
+      }
+    } catch (err) {
+      setUpdateErrorMsg(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : "Erro ao verificar atualizações."
+      );
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  };
+
+  const handleDownloadUpdate = async () => {
+    if (!updateInfo?.downloadUrl || !updateInfo?.fileName) return;
+    setUpdateErrorMsg("");
+    setIsDownloadingUpdate(true);
+    try {
+      const path = await downloadUpdateToDownloads(
+        updateInfo.downloadUrl,
+        updateInfo.fileName
+      );
+      setDownloadedPath(path);
+      setUpdateStatusMsg(`Download concluído em Downloads! Pronto para instalar v${updateInfo.latestVersion}.`);
+    } catch (err) {
+      setUpdateErrorMsg(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : "Erro ao baixar atualização."
+      );
+    } finally {
+      setIsDownloadingUpdate(false);
+    }
+  };
+
+  const handleInstallUpdate = async () => {
+    if (!downloadedPath) return;
+    try {
+      await installDownloadedUpdate(downloadedPath);
+    } catch (err) {
+      setUpdateErrorMsg(
+        typeof err === "string"
+          ? err
+          : err instanceof Error
+            ? err.message
+            : "Erro ao iniciar instalador."
+      );
     }
   };
 
@@ -451,6 +525,74 @@ export function SettingsView({
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+
+        {/* Atualizações via GitHub Releases */}
+        <div className="settings-group">
+          <div className="settings-group-title">Atualizações (GitHub)</div>
+          <div className="settings-card">
+            <div className="settings-row" style={{ borderBottom: "none", padding: 0 }}>
+              <span>Versão atual</span>
+              <span className="tabular-nums" style={{ color: "var(--text-secondary)", fontWeight: 600 }}>
+                v{updateInfo?.currentVersion || "0.1.0"}
+              </span>
+            </div>
+
+            {!downloadedPath ? (
+              updateInfo?.updateAvailable && updateInfo.downloadUrl ? (
+                <button
+                  type="button"
+                  className="settings-connect-btn"
+                  disabled={isDownloadingUpdate}
+                  onClick={() => void handleDownloadUpdate()}
+                >
+                  {isDownloadingUpdate
+                    ? "Baixando para Downloads..."
+                    : `Baixar atualização (v${updateInfo.latestVersion})`}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="settings-save-btn"
+                  style={{ width: "100%" }}
+                  disabled={isCheckingUpdate}
+                  onClick={() => void handleCheckUpdate()}
+                >
+                  {isCheckingUpdate
+                    ? "Verificando no GitHub..."
+                    : "Verificar atualizações"}
+                </button>
+              )
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+                <span className="settings-feedback" role="status">
+                  {updateStatusMsg}
+                </span>
+                <button
+                  type="button"
+                  className="settings-connect-btn"
+                  onClick={() => void handleInstallUpdate()}
+                >
+                  Instalar agora (fechar app e atualizar)
+                </button>
+              </div>
+            )}
+
+            {!downloadedPath && updateStatusMsg && (
+              <span className="settings-feedback" role="status">
+                {updateStatusMsg}
+              </span>
+            )}
+            {updateErrorMsg && (
+              <span
+                className="settings-feedback"
+                style={{ color: "var(--cal-urgent)" }}
+                role="alert"
+              >
+                {updateErrorMsg}
+              </span>
+            )}
           </div>
         </div>
       </div>

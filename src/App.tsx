@@ -476,13 +476,11 @@ export default function App({ initialStateMode }: AppProps) {
         className={shellClasses}
         style={{ width: 384 }}
         onContextMenu={(e) => {
-          if (settings.mode === "desktop") {
-            e.preventDefault();
-            setContextMenuPos({
-              x: Math.min(e.clientX, 200),
-              y: Math.min(e.clientY, 540),
-            });
-          }
+          e.preventDefault();
+          setContextMenuPos({
+            x: Math.min(e.clientX, 180),
+            y: Math.min(e.clientY, 500),
+          });
         }}
       >
         {settings.mode === "desktop" && !settings.positionLocked && (
@@ -542,17 +540,43 @@ export default function App({ initialStateMode }: AppProps) {
             style={{ top: contextMenuPos.y, left: contextMenuPos.x }}
             role="menu"
           >
+            {settings.mode === "desktop" && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  updateSettings({ positionLocked: !settings.positionLocked });
+                  setContextMenuPos(null);
+                }}
+              >
+                {settings.positionLocked
+                  ? "Desbloquear movimentação"
+                  : "Bloquear movimentação"}
+              </button>
+            )}
             <button
               type="button"
               role="menuitem"
               onClick={() => {
-                updateSettings({ positionLocked: !settings.positionLocked });
+                updateSettings({
+                  mode: settings.mode === "desktop" ? "popover" : "desktop",
+                });
                 setContextMenuPos(null);
               }}
             >
-              {settings.positionLocked
-                ? "Desbloquear movimentação"
-                : "Bloquear movimentação"}
+              {settings.mode === "desktop"
+                ? "Mudar para Popover na Bandeja"
+                : "Mudar para Widget Fixo"}
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setView("settings");
+                setContextMenuPos(null);
+              }}
+            >
+              Configurações
             </button>
           </div>
         )}

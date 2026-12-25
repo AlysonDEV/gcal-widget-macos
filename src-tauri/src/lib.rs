@@ -1,6 +1,7 @@
 mod auth;
 mod cache;
 mod tray;
+mod updater;
 
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -454,6 +455,29 @@ fn send_windows_notification(title: String, body: String) -> Result<(), String> 
 }
 
 #[tauri::command]
+async fn check_github_update() -> Result<updater::UpdateCheckResult, String> {
+    updater::check_latest_github_release(env!("CARGO_PKG_VERSION")).await
+}
+
+#[tauri::command]
+async fn download_update_to_downloads(
+    app: AppHandle,
+    download_url: String,
+    file_name: String,
+) -> Result<String, String> {
+    let downloads_dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    updater::download_installer_to_dir(&download_url, &file_name, &downloads_dir).await
+}
+
+#[tauri::command]
+fn install_downloaded_update(app: AppHandle, installer_path: String) -> Result<(), String> {
+    let downloads_dir = app.path().download_dir().map_err(|e| e.to_string())?;
+    updater::launch_installer_process(std::path::Path::new(&installer_path), &downloads_dir)?;
+    app.exit(0);
+    Ok(())
+}
+
+#[tauri::command]
 fn set_position_locked(
     app: AppHandle,
     state: State<'_, TrayState>,
@@ -529,7 +553,10 @@ pub fn run() {
             load_cached_events,
             open_external_url,
             update_google_calendar_event,
-            send_windows_notification
+            send_windows_notification,
+            check_github_update,
+            download_update_to_downloads,
+            install_downloaded_update
         ])
         .on_window_event(|window, event| {
             let app = window.app_handle();

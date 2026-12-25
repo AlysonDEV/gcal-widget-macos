@@ -170,6 +170,15 @@ describe("GCal Widget UI — FEAT-04, FEAT-05, FEAT-06 & FEAT-10", () => {
       screen.queryByText(/Arraste para posicionar/i)
     ).not.toBeInTheDocument();
 
+    // Testa seção de Atualizações (GitHub)
+    const checkBtn = screen.getByRole("button", {
+      name: "Verificar atualizações",
+    });
+    fireEvent.click(checkBtn);
+    expect(
+      await screen.findByText(/versão mais recente/i)
+    ).toBeInTheDocument();
+
     // Volta para Agenda
     fireEvent.click(screen.getByRole("button", { name: /Voltar/i }));
     expect(screen.queryByTestId("settings-view")).not.toBeInTheDocument();

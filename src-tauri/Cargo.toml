@@ -1,8 +1,8 @@
 [package]
 name = "gcal-widget-macos"
 version = "0.1.0"
-description = "Widget Google Calendar para Windows com design estilo macOS"
-authors = ["GCal Widget"]
+description = "Widget desktop Google Calendar para Windows com design estilo macOS, OAuth 2.0 PKCE e cache offline SQLite"
+authors = ["Alyson Ronnan Martins (AlysonDEV)"]
 edition = "2021"
 
 [lib]

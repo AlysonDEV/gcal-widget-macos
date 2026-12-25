@@ -8,3 +8,4 @@ src-tauri/gen/
 *.db-wal
 *.db-shm
 desktop_position.json
+installers/
