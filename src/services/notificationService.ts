@@ -26,6 +26,24 @@ export function findUpcomingEventsToNotify(
   });
 }
 
+export function addUnreadNotificationIds(
+  unreadIds: Set<string>,
+  events: CalendarEvent[]
+): number {
+  for (const ev of events) {
+    unreadIds.add(ev.id);
+  }
+  return unreadIds.size;
+}
+
+export function markNotificationEventRead(
+  unreadIds: Set<string>,
+  eventId: string
+): { changed: boolean; remaining: number } {
+  const changed = unreadIds.delete(eventId);
+  return { changed, remaining: unreadIds.size };
+}
+
 export async function sendWindowsNotification(
   title: string,
   body: string

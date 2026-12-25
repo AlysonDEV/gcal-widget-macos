@@ -17,7 +17,9 @@ import {
 } from "./services/cacheService";
 import { fetchAndParseIcs } from "./services/icsService";
 import {
+  addUnreadNotificationIds,
   findUpcomingEventsToNotify,
+  markNotificationEventRead,
   sendWindowsNotification,
 } from "./services/notificationService";
 import {
@@ -100,7 +102,7 @@ export default function App({ initialStateMode }: AppProps) {
   const syncTimerRef = useRef<number | null>(null);
   const mountedRef = useRef(true);
   const notifiedIdsRef = useRef<Set<string>>(new Set());
-  const unreadCountRef = useRef(0);
+  const unreadEventIdsRef = useRef<Set<string>>(new Set());
   const dragOriginRef = useRef<{
     mouseX: number;
     mouseY: number;
@@ -210,7 +212,7 @@ export default function App({ initialStateMode }: AppProps) {
     void setNativePositionLocked(settings.positionLocked);
   }, [settings.positionLocked]);
 
-  // Performance-watchdog: pausa qualquer ciclo de sync quando o widget está oculto e limpa badge ao abrir/ler
+  // Performance-watchdog: pausa animacao de sync quando oculto, mas mantem badge ate abrir o item
   useEffect(() => {
     const handleVisibility = () => {
       if (document.hidden) {
@@ -219,9 +221,6 @@ export default function App({ initialStateMode }: AppProps) {
           syncTimerRef.current = null;
         }
         setIsSyncing(false);
-      } else {
-        unreadCountRef.current = 0;
-        void setUnreadTrayBadge(0);
       }
     };
     document.addEventListener("visibilitychange", handleVisibility);
@@ -317,7 +316,7 @@ export default function App({ initialStateMode }: AppProps) {
     }
   }, []);
 
-  // Sync automatico no intervalo configurado (pausa se o widget estiver oculto)
+  // Sync automatico no intervalo configurado (continua ativo para notificar novos eventos mesmo oculto)
   useEffect(() => {
     if (initialStateMode && initialStateMode !== "online") return;
     const hasRemoteSource =
@@ -326,7 +325,6 @@ export default function App({ initialStateMode }: AppProps) {
 
     const intervalMs = settings.syncIntervalMinutes * 60_000;
     const timer = window.setInterval(() => {
-      if (document.hidden) return;
       if (settings.isConnected && isTauri) {
         void syncFromGoogle(selectedDate);
       } else if (settings.secretIcsUrl.trim()) {
@@ -432,16 +430,46 @@ export default function App({ initialStateMode }: AppProps) {
           ev.location || ev.categoryLabel
         );
       }
-      if (document.hidden || settings.mode === "popover") {
-        unreadCountRef.current += due.length;
-        void setUnreadTrayBadge(unreadCountRef.current);
-      }
+      const unreadCount = addUnreadNotificationIds(unreadEventIdsRef.current, due);
+      void setUnreadTrayBadge(unreadCount);
     };
 
     checkUpcoming();
     const timer = window.setInterval(checkUpcoming, 60_000);
     return () => window.clearInterval(timer);
   }, [events, stateMode, settings.mode]);
+
+  const handleSelectEvent = (ev: CalendarEvent) => {
+    const { changed, remaining } = markNotificationEventRead(
+      unreadEventIdsRef.current,
+      ev.id
+    );
+    if (changed) {
+      void setUnreadTrayBadge(remaining);
+    } else if (unreadEventIdsRef.current.delete("__test_notification__")) {
+      void setUnreadTrayBadge(unreadEventIdsRef.current.size);
+    }
+    setSelectedEvent(ev);
+  };
+
+  const handleTestNotification = async (): Promise<string> => {
+    const targetEvent = todayEvents[0] ?? events[0];
+    const targetId = targetEvent ? targetEvent.id : "__test_notification__";
+    const title = targetEvent
+      ? `Teste (${targetEvent.startTime}) — ${targetEvent.title}`
+      : "GCal Widget — Teste de Lembrete";
+    const body = targetEvent
+      ? "Notificação de teste com aviso sonoro. Abra este item na agenda para limpar o badge."
+      : "Notificação de teste com aviso sonoro e badge na bandeja.";
+
+    await sendWindowsNotification(title, body);
+    unreadEventIdsRef.current.add(targetId);
+    await setUnreadTrayBadge(unreadEventIdsRef.current.size);
+
+    return targetEvent
+      ? `Notificação sonora enviada! Abra "${targetEvent.title}" na agenda para limpar o badge.`
+      : "Notificação sonora enviada e badge 1 exibido na bandeja!";
+  };
 
   const handleJoinMeeting = (url: string) => {
     void openExternalUrl(url);
@@ -617,6 +645,7 @@ export default function App({ initialStateMode }: AppProps) {
             appVersion={appVersion}
             initialUpdateInfo={initialUpdateInfo}
             onUpdateSettings={updateSettings}
+            onTestNotification={handleTestNotification}
             onBack={() => setView("agenda")}
           />
         ) : selectedEvent ? (
@@ -687,7 +716,7 @@ export default function App({ initialStateMode }: AppProps) {
                         title={dayOffset === 0 ? "Hoje" : dateLabel}
                         events={todayEvents}
                         showNowIndicator={dayOffset === 0}
-                        onSelectEvent={setSelectedEvent}
+                        onSelectEvent={handleSelectEvent}
                         onJoinMeeting={handleJoinMeeting}
                         onCopyLink={handleCopyLink}
                       />
@@ -697,7 +726,7 @@ export default function App({ initialStateMode }: AppProps) {
                   <TimelineSection
                     title={dayOffset === 0 ? "Amanhã" : "Dia seguinte"}
                     events={tomorrowEvents}
-                    onSelectEvent={setSelectedEvent}
+                    onSelectEvent={handleSelectEvent}
                     onJoinMeeting={handleJoinMeeting}
                     onCopyLink={handleCopyLink}
                   />

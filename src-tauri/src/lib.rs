@@ -467,6 +467,9 @@ async fn update_google_calendar_event(
 fn send_windows_notification(title: String, body: String) -> Result<(), String> {
     #[cfg(target_os = "windows")]
     {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
         let safe_title = title.replace('\'', "''").replace('<', "").replace('>', "");
         let safe_body = body.replace('\'', "''").replace('<', "").replace('>', "");
         let ps_script = format!(
@@ -475,10 +478,14 @@ fn send_windows_notification(title: String, body: String) -> Result<(), String> 
              $nodes = $xml.GetElementsByTagName('text'); \
              $nodes.Item(0).AppendChild($xml.CreateTextNode('{safe_title}')) | Out-Null; \
              $nodes.Item(1).AppendChild($xml.CreateTextNode('{safe_body}')) | Out-Null; \
+             $audio = $xml.CreateElement('audio'); \
+             $audio.SetAttribute('src', 'ms-winsoundevent:Notification.Reminder'); \
+             $xml.DocumentElement.AppendChild($audio) | Out-Null; \
              $toast = [Windows.UI.Notifications.ToastNotification]::new($xml); \
              [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('com.aincrad.gcalwidget').Show($toast)"
         );
         let _ = std::process::Command::new("powershell")
+            .creation_flags(CREATE_NO_WINDOW)
             .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &ps_script])
             .spawn();
     }
