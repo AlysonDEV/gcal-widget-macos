@@ -73,14 +73,14 @@ pub fn render_tray_icon_rgba(count: u32, has_update: bool) -> Vec<u8> {
     };
 
     if let Some(label) = format_badge_label(count) {
-        let cx = 22i32;
-        let cy = 9i32;
-        let radius_sq = 81i32; // r = 9px (visivel em 16x16 e 32x32)
+        let cx = 20i32;
+        let cy = 11i32;
+        let radius_sq = 121i32; // r = 11px para leitura facil em 16x16
         let badge_red = [255, 69, 58, 255]; // #FF453A
         let white = [255, 255, 255, 255];
 
-        for dy in -9..=9 {
-            for dx in -9..=9 {
+        for dy in -11..=11 {
+            for dx in -11..=11 {
                 if dx * dx + dy * dy <= radius_sq {
                     set_pixel(&mut buf, cx + dx, cy + dy, badge_red);
                 }
@@ -114,43 +114,36 @@ fn glyph_3x5(ch: char) -> [u8; 15] {
     }
 }
 
+fn draw_scaled_glyph(buf: &mut [u8], ch: char, start_x: i32, start_y: i32, scale: i32, color: [u8; 4]) {
+    let g = glyph_3x5(ch);
+    for row in 0..5 {
+        for col in 0..3 {
+            if g[(row * 3 + col) as usize] == 1 {
+                for sy in 0..scale {
+                    for sx in 0..scale {
+                        set_pixel(buf, start_x + col * scale + sx, start_y + row * scale + sy, color);
+                    }
+                }
+            }
+        }
+    }
+}
+
 fn draw_badge_text(buf: &mut [u8], label: &str, cx: i32, cy: i32, color: [u8; 4]) {
     let chars: Vec<char> = label.chars().collect();
     if chars.len() == 1 {
-        // Digito unico 2x (6x10 px) para ficar nitido mesmo quando o Windows reduz para 16x16
-        let g = glyph_3x5(chars[0]);
-        let start_x = cx - 3;
-        let start_y = cy - 5;
-        for row in 0..5 {
-            for col in 0..3 {
-                if g[(row * 3 + col) as usize] == 1 {
-                    let px = start_x + col * 2;
-                    let py = start_y + row * 2;
-                    set_pixel(buf, px, py, color);
-                    set_pixel(buf, px + 1, py, color);
-                    set_pixel(buf, px, py + 1, color);
-                    set_pixel(buf, px + 1, py + 1, color);
-                }
-            }
-        }
+        // Digito unico 3x (9x15 px) para maxima legibilidade na bandeja 16x16
+        draw_scaled_glyph(buf, chars[0], cx - 4, cy - 7, 3, color);
         return;
     }
 
-    // "9+" em 3x5 espacado
-    let total_w = (chars.len() as i32) * 3 + ((chars.len() as i32 - 1).max(0));
+    // "9+" em 2x (6x10 px cada caractere)
+    let total_w = (chars.len() as i32) * 6 + ((chars.len() as i32 - 1).max(0));
     let start_x = cx - total_w / 2;
-    let start_y = cy - 2;
+    let start_y = cy - 5;
 
     for (i, ch) in chars.iter().enumerate() {
-        let g = glyph_3x5(*ch);
-        let ox = start_x + (i as i32) * 4;
-        for row in 0..5 {
-            for col in 0..3 {
-                if g[(row * 3 + col) as usize] == 1 {
-                    set_pixel(buf, ox + col, start_y + row, color);
-                }
-            }
-        }
+        draw_scaled_glyph(buf, *ch, start_x + (i as i32) * 7, start_y, 2, color);
     }
 }
 
